@@ -7,6 +7,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace AstraBrew_Launcher.Services
@@ -170,35 +171,46 @@ namespace AstraBrew_Launcher.Services
         /// 扫一遍全部资源。文件 IO 与 JSON 解析都在后台线程跑，
         /// 角色卡动辄几 MB、聊天记录上千行，不能压 UI 线程。
         /// </summary>
-        public static Task<LibrarySnapshot> LoadAsync()
+        public static async Task<LibrarySnapshot> LoadAsync(CancellationToken ct = default)
         {
-            return Task.Run(() =>
+            string userRoot = UserDirectory();
+
+            try
             {
-                string userRoot = UserDirectory();
+                // 四类互不依赖：并行跑，总耗时取最慢的那一类，而不是四类相加。
+                // 之前串行 4 段，机械盘上光是等 I/O 就要好几秒。
+                Task<IReadOnlyList<CharacterCard>> characters = Task.Run(() => LoadCharacters(ct), ct);
+                Task<IReadOnlyList<WorldBook>> worlds = Task.Run(() => LoadWorldBooks(ct), ct);
+                Task<IReadOnlyList<ChatArchive>> chats = Task.Run(() => LoadChats(ct), ct);
+                Task<IReadOnlyList<PresetFile>> presets = Task.Run(() => LoadPresets(ct), ct);
 
-                try
-                {
-                    var characters = LoadCharacters();
-                    var worlds = LoadWorldBooks();
-                    var chats = LoadChats();
-                    var presets = LoadPresets();
+                await Task.WhenAll(characters, worlds, chats, presets).ConfigureAwait(false);
 
-                    return new LibrarySnapshot(characters, worlds, chats, presets, userRoot, null);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    return new LibrarySnapshot(
-                        Array.Empty<CharacterCard>(),
-                        Array.Empty<WorldBook>(),
-                        Array.Empty<ChatArchive>(),
-                        Array.Empty<PresetFile>(),
-                        userRoot,
-                        ex.Message);
-                }
-            });
+                return new LibrarySnapshot(
+                    characters.Result,
+                    worlds.Result,
+                    chats.Result,
+                    presets.Result,
+                    userRoot,
+                    null);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return new LibrarySnapshot(
+                    Array.Empty<CharacterCard>(),
+                    Array.Empty<WorldBook>(),
+                    Array.Empty<ChatArchive>(),
+                    Array.Empty<PresetFile>(),
+                    userRoot,
+                    ex.Message);
+            }
         }
 
-        private static IReadOnlyList<CharacterCard> LoadCharacters()
+        private static IReadOnlyList<CharacterCard> LoadCharacters(CancellationToken ct = default)
         {
             var cards = new List<CharacterCard>();
             string root = CharactersDirectory();
@@ -208,8 +220,23 @@ namespace AstraBrew_Launcher.Services
                 return cards;
             }
 
+            string userRoot = UserDirectory();
+            Dictionary<string, CharacterIndexEntry>? index = LibraryIndex.LoadCharacters(userRoot);
+            int miss = 0;
+
             foreach (string file in SafeFiles(root, "*.png", "*.json"))
             {
+                ct.ThrowIfCancellationRequested();
+
+                // 索引命中 = 大小与修改时间都没变，直接复用上次的解析结果（省掉整条 PNG 块链）
+                if (index is not null && TryHitCharacter(index, file, out CharacterCard cached))
+                {
+                    cards.Add(cached);
+                    continue;
+                }
+
+                miss++;
+
                 CharacterCard? card = ReadCharacter(file);
                 if (card is not null)
                 {
@@ -218,7 +245,16 @@ namespace AstraBrew_Launcher.Services
             }
 
             // 与酒馆一致：最近改过的排在最前面
-            return cards.OrderByDescending(card => card.Modified).ToList();
+            List<CharacterCard> ordered = cards.OrderByDescending(card => card.Modified).ToList();
+
+            if (miss > 0 || index is null)
+            {
+                LibraryIndex.SaveCharacters(userRoot, ordered);
+            }
+
+            RuntimeLog.Info($"res.index kind=characters files={ordered.Count} miss={miss}");
+
+            return ordered;
         }
 
         /// <summary>读一张角色卡：PNG 走文本块，JSON 直接按 chara_card_v2/v3 结构读。</summary>
@@ -361,7 +397,7 @@ namespace AstraBrew_Launcher.Services
         }
 
         /// <summary>只读世界书（工作台绑定内嵌世界书时用得到，不必把角色卡与聊天也扫一遍）。</summary>
-        public static IReadOnlyList<WorldBook> LoadWorldBooks()
+        public static IReadOnlyList<WorldBook> LoadWorldBooks(CancellationToken ct = default)
         {
             var books = new List<WorldBook>();
             string root = WorldsDirectory();
@@ -371,8 +407,22 @@ namespace AstraBrew_Launcher.Services
                 return books;
             }
 
+            string userRoot = UserDirectory();
+            Dictionary<string, WorldIndexEntry>? index = LibraryIndex.LoadWorlds(userRoot);
+            int miss = 0;
+
             foreach (string file in SafeFiles(root, "*.json"))
             {
+                ct.ThrowIfCancellationRequested();
+
+                if (index is not null && TryHitWorld(index, file, out WorldBook cached))
+                {
+                    books.Add(cached);
+                    continue;
+                }
+
+                miss++;
+
                 try
                 {
                     using JsonDocument document = JsonDocument.Parse(File.ReadAllText(file, Encoding.UTF8), JsonOptions);
@@ -409,10 +459,90 @@ namespace AstraBrew_Launcher.Services
                 }
             }
 
-            return books.OrderByDescending(book => book.Modified).ToList();
+            List<WorldBook> ordered = books.OrderByDescending(book => book.Modified).ToList();
+
+            if (miss > 0 || index is null)
+            {
+                LibraryIndex.SaveWorlds(userRoot, ordered);
+            }
+
+            RuntimeLog.Info($"res.index kind=worlds files={ordered.Count} miss={miss}");
+
+            return ordered;
         }
 
-        private static IReadOnlyList<ChatArchive> LoadChats()
+        /// <summary>文件的大小与修改时间都没变，才认为索引里的记录仍然有效（角色卡）。</summary>
+        private static bool TryHitCharacter(
+            Dictionary<string, CharacterIndexEntry>? index,
+            string file,
+            out CharacterCard card)
+        {
+            card = null!;
+
+            if (index is null || !index.TryGetValue(file, out CharacterIndexEntry? entry) || entry.Data is null)
+            {
+                return false;
+            }
+
+            if (!TryReadStamp(file, out long size, out long ticks))
+            {
+                return false;
+            }
+
+            if (entry.Size != size || entry.Ticks != ticks)
+            {
+                return false;
+            }
+
+            card = entry.Data;
+            return true;
+        }
+
+        /// <summary>同上，世界书。</summary>
+        private static bool TryHitWorld(
+            Dictionary<string, WorldIndexEntry>? index,
+            string file,
+            out WorldBook book)
+        {
+            book = null!;
+
+            if (index is null || !index.TryGetValue(file, out WorldIndexEntry? entry) || entry.Data is null)
+            {
+                return false;
+            }
+
+            if (!TryReadStamp(file, out long size, out long ticks))
+            {
+                return false;
+            }
+
+            if (entry.Size != size || entry.Ticks != ticks)
+            {
+                return false;
+            }
+
+            book = entry.Data;
+            return true;
+        }
+
+        private static bool TryReadStamp(string file, out long size, out long ticks)
+        {
+            try
+            {
+                var info = new FileInfo(file);
+                size = info.Length;
+                ticks = info.LastWriteTime.Ticks;
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                size = 0;
+                ticks = 0;
+                return false;
+            }
+        }
+
+        private static IReadOnlyList<ChatArchive> LoadChats(CancellationToken ct = default)
         {
             var chats = new List<ChatArchive>();
             string root = ChatsDirectory();
@@ -457,7 +587,12 @@ namespace AstraBrew_Launcher.Services
             try
             {
                 var info = new FileInfo(file);
-                var lines = new List<ChatLine>();
+
+                // 只留最后 8 条做预览，但整条存档可能有几千行。
+                // 旧实现是「每一行都 JsonDocument.Parse 一遍，再丢掉除最后 8 条以外的结果」——
+                // 1000 行 × 20 个存档就是两万次解析，纯浪费。
+                // 现在：行数靠字符串计数，用户条数靠轻量扫描，只有最后 8 行才真正走 JSON。
+                var tail = new Queue<string>(9);
                 int total = 0;
                 int user = 0;
 
@@ -470,22 +605,25 @@ namespace AstraBrew_Launcher.Services
 
                     total++;
 
-                    ChatLine? line = ParseChatLine(raw);
-                    if (line is null)
-                    {
-                        continue;
-                    }
-
-                    if (line.IsUser)
+                    if (LooksLikeUserLine(raw))
                     {
                         user++;
                     }
 
-                    // 只留最后几条做预览：整份存档可能有几千行，全塞进内存没意义
-                    lines.Add(line);
-                    if (lines.Count > 8)
+                    tail.Enqueue(raw);
+                    if (tail.Count > 8)
                     {
-                        lines.RemoveAt(0);
+                        tail.Dequeue();
+                    }
+                }
+
+                var lines = new List<ChatLine>(8);
+                foreach (string raw in tail)
+                {
+                    ChatLine? line = ParseChatLine(raw);
+                    if (line is not null)
+                    {
+                        lines.Add(line);
                     }
                 }
 
@@ -503,6 +641,43 @@ namespace AstraBrew_Launcher.Services
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// 轻量判断这一行是不是用户消息：找 <c>"is_user"</c> 再看冒号后是不是 <c>true</c>。
+        /// 不建 JsonDocument（那是整条路径里最贵的一步），也不分配字符串。
+        /// 找不到或不认识的形状就返回 false —— 只影响「用户消息条数」这个统计，不影响预览。
+        /// </summary>
+        private static bool LooksLikeUserLine(string raw)
+        {
+            ReadOnlySpan<char> span = raw.AsSpan();
+            ReadOnlySpan<char> key = "\"is_user\"";
+
+            int at = span.IndexOf(key, StringComparison.Ordinal);
+            if (at < 0)
+            {
+                return false;
+            }
+
+            int i = at + key.Length;
+
+            while (i < span.Length && (span[i] == ' ' || span[i] == '\t'))
+            {
+                i++;
+            }
+
+            if (i >= span.Length || span[i] != ':')
+            {
+                return false;
+            }
+
+            i++;
+            while (i < span.Length && (span[i] == ' ' || span[i] == '\t'))
+            {
+                i++;
+            }
+
+            return span[i..].StartsWith("true", StringComparison.OrdinalIgnoreCase);
         }
 
         private static ChatLine? ParseChatLine(string raw)
@@ -538,7 +713,7 @@ namespace AstraBrew_Launcher.Services
             }
         }
 
-        private static IReadOnlyList<PresetFile> LoadPresets()
+        private static IReadOnlyList<PresetFile> LoadPresets(CancellationToken ct = default)
         {
             var presets = new List<PresetFile>();
             var order = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -550,6 +725,8 @@ namespace AstraBrew_Launcher.Services
 
                 foreach (string file in SafeFiles(folder, "*.json"))
                 {
+                    ct.ThrowIfCancellationRequested();
+
                     PresetFile? preset = ReadPreset(label, file);
                     if (preset is not null)
                     {

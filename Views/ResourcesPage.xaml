@@ -7,7 +7,8 @@
     xmlns:views="using:AstraBrew_Launcher.Views"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    mc:Ignorable="d">
+    mc:Ignorable="d"
+    NavigationCacheMode="Required">
 
     <Page.Resources>
 
@@ -299,13 +300,15 @@
                             Style="{StaticResource MetaChipTextStyle}"
                             Text="{x:Bind WorldLabel}" />
                     </Grid>
-                    <ItemsControl ItemsSource="{x:Bind Entries}" ItemTemplate="{StaticResource WorldEntryItemTemplate}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Spacing="6" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                    </ItemsControl>
+                    <!--
+                        条目可能上百条（世界书最明显）：用 ItemsRepeater 交给外层
+                        ScrollViewer 虚拟化，只实例化可见的那几条，别一次性铺满视觉树。
+                    -->
+                    <ItemsRepeater ItemsSource="{x:Bind Entries}" ItemTemplate="{StaticResource WorldEntryItemTemplate}">
+                        <ItemsRepeater.Layout>
+                            <StackLayout Spacing="6" />
+                        </ItemsRepeater.Layout>
+                    </ItemsRepeater>
                 </StackPanel>
 
             </StackPanel>
@@ -366,13 +369,15 @@
                             Style="{StaticResource MetaChipTextStyle}"
                             Text="{x:Bind HintLabel}" />
                     </Grid>
-                    <ItemsControl ItemsSource="{x:Bind Entries}" ItemTemplate="{StaticResource WorldEntryItemTemplate}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Spacing="6" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                    </ItemsControl>
+                    <!--
+                        条目可能上百条（世界书最明显）：用 ItemsRepeater 交给外层
+                        ScrollViewer 虚拟化，只实例化可见的那几条，别一次性铺满视觉树。
+                    -->
+                    <ItemsRepeater ItemsSource="{x:Bind Entries}" ItemTemplate="{StaticResource WorldEntryItemTemplate}">
+                        <ItemsRepeater.Layout>
+                            <StackLayout Spacing="6" />
+                        </ItemsRepeater.Layout>
+                    </ItemsRepeater>
                 </StackPanel>
 
             </StackPanel>
@@ -495,13 +500,15 @@
                             Style="{StaticResource MetaChipTextStyle}"
                             Text="{x:Bind HintLabel}" />
                     </Grid>
-                    <ItemsControl ItemsSource="{x:Bind Prompts}" ItemTemplate="{StaticResource PromptItemTemplate}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Spacing="6" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                    </ItemsControl>
+                    <!--
+                        条目可能上百条（世界书最明显）：用 ItemsRepeater 交给外层
+                        ScrollViewer 虚拟化，只实例化可见的那几条，别一次性铺满视觉树。
+                    -->
+                    <ItemsRepeater ItemsSource="{x:Bind Prompts}" ItemTemplate="{StaticResource PromptItemTemplate}">
+                        <ItemsRepeater.Layout>
+                            <StackLayout Spacing="6" />
+                        </ItemsRepeater.Layout>
+                    </ItemsRepeater>
                 </StackPanel>
 
             </StackPanel>
@@ -785,7 +792,19 @@
                             <TextBlock
                                 x:Name="ListTitleText"
                                 Style="{StaticResource CellTitleTextStyle}" />
-                            <TextBlock x:Name="ListSummaryText" Style="{StaticResource FieldHintTextStyle}" />
+                            <StackPanel
+                                Orientation="Horizontal"
+                                Spacing="6">
+                                <!--  读取超过 300 ms 才亮：正常的几十毫秒不该闪一下圆环  -->
+                                <ProgressRing
+                                    x:Name="LoadRing"
+                                    Width="12"
+                                    Height="12"
+                                    VerticalAlignment="Center"
+                                    IsActive="False"
+                                    Visibility="Collapsed" />
+                                <TextBlock x:Name="ListSummaryText" Style="{StaticResource FieldHintTextStyle}" />
+                            </StackPanel>
                         </StackPanel>
 
                         <Button
@@ -812,19 +831,39 @@
                         Height="1"
                         Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
-                    <!--  列表：卡片内缩 8 + 行内边距 10 = 与卡头同为 18 的内容线  -->
-                    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
-                        <ItemsControl
-                            x:Name="ResourceList"
-                            Margin="8,8,8,8"
-                            ItemsSource="{x:Bind Rows}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <StackPanel Spacing="2" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="views:ResourceRow">
+                    <!--
+                        列表：用 ListView 当虚拟化宿主（只实例化可见行）。
+                        交互仍是模板里的 Button 负责（Row_Click），ListView 自身不选中、不响应点击；
+                        容器壳全部去掉，否则会多出 hover 底色与额外内缩，观感与改造前不一致。
+                        卡片内缩 8 + 行内边距 10 = 与卡头同为 18 的内容线。
+                    -->
+                    <ListView
+                        x:Name="ResourceList"
+                        Grid.Row="3"
+                        Margin="8,8,8,8"
+                        IsItemClickEnabled="False"
+                        SelectionMode="None"
+                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                        ScrollViewer.VerticalScrollBarVisibility="Auto">
+                        <ListView.Resources>
+                            <!--  容器自带的 hover / 按下底色会与行内 Button 的 VSM 叠成双层  -->
+                            <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="Transparent" />
+                            <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="Transparent" />
+                            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="Transparent" />
+                        </ListView.Resources>
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem">
+                                <Setter Property="MinHeight" Value="0" />
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Margin" Value="0,1" />
+                                <Setter Property="IsTabStop" Value="False" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="views:ResourceRow">
                                     <Grid>
 
                                         <!--  对话列表里的角色分组头  -->
@@ -955,9 +994,8 @@
                                         </Button>
                                     </Grid>
                                 </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
+                        </ListView.ItemTemplate>
+                    </ListView>
 
                     <!--  空态：搜索结果为空或该分类没有资源  -->
                     <StackPanel

@@ -108,6 +108,28 @@ namespace AstraBrew_Launcher.Views
         }
 
         /// <summary>
+        /// 引导结束后的补刷。
+        ///
+        /// 仪表盘是在引导**之前**加载好的：那会儿 Git / Node 还没装、酒馆也还没下，
+        /// 页面上写着「环境未就绪 / 没装酒馆」。引导里装完、启用完之后不重算一遍，
+        /// 用户回来看到的就是一份过期的结论——以为引导白做了。
+        /// </summary>
+        public async Task RefreshAfterSetupAsync()
+        {
+            SyncFromCatalog();
+            SyncFromShared();
+            UpdateEnvironmentText();
+            SyncServiceScope();
+            SyncOpenTavernAction();
+            SetServiceRunning();
+
+            await SyncRuntimeLabelAsync();
+
+            // force：绕过指标缓存，按当前磁盘重数一遍
+            await RefreshMetricsAsync(force: true);
+        }
+
+        /// <summary>
         /// 首屏之后按「先环境、后指标」的顺序补数据：环境那一行是主卡上的关键信息，
         /// 指标卡空一会儿没人注意，但顺序反了会让两件事同时抢磁盘。
         /// </summary>

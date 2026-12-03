@@ -269,6 +269,117 @@ namespace AstraBrew_Launcher.Services
             CancellationToken token)
         {
             string url = UrlOf(channel.Channel, channel.Accelerated);
+
+            Probe first = CloneOnce(git, channel, url, live, token);
+
+            // 超时、被取消、成功：都不重试。超时是这条线路真的慢，再挂 90 秒没有意义。
+            if (first.Trial.Ok || first.Trial.Cancelled || first.Kind == FailureKind.Timeout || token.IsCancellationRequested)
+            {
+                return Settle(url, first);
+            }
+
+            // 其余失败多半是瞬时抖动：镜像限流、CDN 回了半截包。
+            // 实测 Gitee 第一次经常回 "invalid index-pack output"，隔一会儿重来就正常了。
+            // 直接把第一次的原文摆到界面上，用户只会以为启动器坏了——所以先重来一次。
+            RuntimeLog.Info($"bm.retry url={url} kind={first.Kind} detail={Clip(first.Detail)}");
+
+            Probe second = CloneOnce(git, channel, url, live, token);
+
+            // 第二次往往失败得更早，git 连一行原因都没吐（detail 只剩 "exit code N"）。
+            // 这时沿用第一次的分类——「连不上」比「拉取失败」有用得多。
+            if (!second.Trial.Ok
+                && !second.Trial.Cancelled
+                && second.Kind == FailureKind.Other
+                && second.Detail.StartsWith("exit code", StringComparison.Ordinal)
+                && first.Kind != FailureKind.None)
+            {
+                second = second with { Kind = first.Kind };
+            }
+
+            return Settle(url, second);
+        }
+
+        /// <summary>
+        /// 把一次尝试收成界面能用的结果：**git 的原始输出只进日志**，界面上只留一句人话。
+        ///
+        /// 以前这里把 stderr 的最后一行原样返回，于是界面上出现了
+        /// <c>fetch-pack: invalid index-pack output</c>——用户看不懂，还以为是启动器崩了。
+        /// </summary>
+        private static MirrorTrial Settle(string url, Probe probe)
+        {
+            if (probe.Trial.Ok || probe.Trial.Cancelled)
+            {
+                return probe.Trial;
+            }
+
+            RuntimeLog.Info($"bm.fail url={url} kind={probe.Kind} detail={Clip(probe.Detail)}");
+
+            // 已经有文案的（超时、Git 起不来、取消）保持原样，只补那些「拿不到人话」的
+            return probe.Trial.Error is not null
+                ? probe.Trial
+                : probe.Trial with { Error = ErrorText(probe.Kind) };
+        }
+
+        private static string ErrorText(FailureKind kind) => kind switch
+        {
+            FailureKind.Broken => L.Get("Bm.Err.Broken"),
+            FailureKind.Unreachable => L.Get("Bm.Err.Unreachable"),
+            _ => L.Get("Bm.Err.Clone"),
+        };
+
+        /// <summary>把 git 的一句话归成几类，决定界面上说什么、要不要重试。</summary>
+        private static FailureKind Classify(string detail)
+        {
+            if (detail.Length == 0)
+            {
+                return FailureKind.Other;
+            }
+
+            string text = detail.ToLowerInvariant();
+
+            if (text.Contains("invalid index-pack", StringComparison.Ordinal)
+                || text.Contains("early eof", StringComparison.Ordinal)
+                || text.Contains("packfile", StringComparison.Ordinal)
+                || text.Contains("unexpected disconnect", StringComparison.Ordinal))
+            {
+                return FailureKind.Broken;
+            }
+
+            if (text.Contains("could not resolve host", StringComparison.Ordinal)
+                || text.Contains("unable to access", StringComparison.Ordinal)
+                || text.Contains("connection", StringComparison.Ordinal)
+                || text.Contains("timed out", StringComparison.Ordinal)
+                || text.Contains("network", StringComparison.Ordinal))
+            {
+                return FailureKind.Unreachable;
+            }
+
+            return FailureKind.Other;
+        }
+
+        /// <summary>日志里不放整段 git 输出，截到能看清原因的长度就够。</summary>
+        private static string Clip(string detail) =>
+            detail.Length <= 200 ? detail : detail[..200] + "…";
+
+        /// <summary>一次克隆尝试：结果 + 失败分类 + 原始输出（只进日志，不上界面）。</summary>
+        private readonly record struct Probe(MirrorTrial Trial, FailureKind Kind, string Detail);
+
+        private enum FailureKind
+        {
+            None,
+            Timeout,
+            Broken,
+            Unreachable,
+            Other,
+        }
+
+        private static Probe CloneOnce(
+            string git,
+            MirrorChannel channel,
+            string url,
+            IProgress<MirrorProgress>? live,
+            CancellationToken token)
+        {
             string workDir = TempDir.Create("mirror-test");
             var clock = Stopwatch.StartNew();
 
@@ -329,7 +440,10 @@ namespace AstraBrew_Launcher.Services
 
                 if (!process.Start())
                 {
-                    return Trial(channel, url, false, null, L.Get("Gh.Err.GitCannotStart"));
+                    return new Probe(
+                        Trial(channel, url, false, null, L.Get("Gh.Err.GitCannotStart")),
+                        FailureKind.Other,
+                        "process did not start");
                 }
 
                 process.BeginErrorReadLine();
@@ -340,13 +454,19 @@ namespace AstraBrew_Launcher.Services
                     if (token.IsCancellationRequested)
                     {
                         GitCommand.Kill(process);
-                        return Trial(channel, url, false, null, L.Get("Miss.Mirror.Cancelled"), cancelled: true);
+                        return new Probe(
+                            Trial(channel, url, false, null, L.Get("Miss.Mirror.Cancelled"), cancelled: true),
+                            FailureKind.None,
+                            string.Empty);
                     }
 
                     if (clock.Elapsed > Timeout)
                     {
                         GitCommand.Kill(process);
-                        return Trial(channel, url, false, null, L.F("Bm.Timeout", Timeout.TotalSeconds.ToString("0")));
+                        return new Probe(
+                            Trial(channel, url, false, null, L.F("Bm.Timeout", Timeout.TotalSeconds.ToString("0"))),
+                            FailureKind.Timeout,
+                            $"timeout after {Timeout.TotalSeconds:0}s");
                     }
 
                     Thread.Sleep(50);
@@ -359,21 +479,23 @@ namespace AstraBrew_Launcher.Services
 
                 if (process.ExitCode == 0)
                 {
-                    return Trial(channel, url, true, elapsed, null);
+                    return new Probe(Trial(channel, url, true, elapsed, null), FailureKind.None, string.Empty);
                 }
 
                 string detail = LastMeaningful(tail, gate);
 
-                return Trial(
-                    channel,
-                    url,
-                    false,
-                    elapsed,
-                    detail.Length > 0 ? detail : L.F("Gh.Err.GitExit", process.ExitCode));
+                // Error 先留空，交给 Settle 按失败类型补一句人话；detail 只进日志
+                return new Probe(
+                    Trial(channel, url, false, elapsed, null),
+                    Classify(detail),
+                    detail.Length > 0 ? detail : $"exit code {process.ExitCode}");
             }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                return Trial(channel, url, false, null, GitCommand.FirstLine(ex.Message));
+                return new Probe(
+                    Trial(channel, url, false, null, L.Get("Bm.Err.Clone")),
+                    FailureKind.Other,
+                    GitCommand.FirstLine(ex.Message));
             }
             finally
             {

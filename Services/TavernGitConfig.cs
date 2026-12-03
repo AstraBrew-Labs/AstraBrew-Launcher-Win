@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -240,6 +240,7 @@ namespace AstraBrew_Launcher.Services
                 UseShellExecute = false,
                 CreateNoWindow = true,
             };
+            ShellRunner.ApplyWindow(startInfo);
 
             foreach (string arg in args)
             {

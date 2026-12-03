@@ -156,6 +156,7 @@ namespace AstraBrew_Launcher.Services
                     RedirectStandardError = true,
                     StandardOutputEncoding = Encoding.UTF8,
                 };
+                ShellRunner.ApplyWindow(startInfo);
 
                 startInfo.ArgumentList.Add("-ano");
                 startInfo.ArgumentList.Add("-p");

@@ -256,6 +256,16 @@ namespace AstraBrew_Launcher.Services
 
                 Directory.CreateDirectory(AppPaths.RoamingRoot);
 
+                // 上次装到一半被杀 / 崩溃留下的暂存目录必须先清掉：
+                // git clone 到非空目录会直接失败（"destination path already exists"），
+                // 于是用户重试多少次都是同一条失败——表现就是「装过一次崩了，之后再也装不上」。
+                // 上面有 _running 闸门，同一时刻只可能有一份安装，这里删是安全的。
+                if (Directory.Exists(StagingRoot))
+                {
+                    log.Info($"清理上次残留的暂存目录：{StagingRoot}");
+                    DeleteTree(StagingRoot);
+                }
+
                 var failures = new List<string>();
                 var used = default(SourceTarget);
                 bool installed = false;

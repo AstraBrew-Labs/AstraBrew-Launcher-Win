@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using AstraBrew_Launcher.Services;
 using AstraBrew_Launcher.Views.Onboarding;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
 
@@ -187,11 +188,23 @@ namespace AstraBrew_Launcher.Views
             // 这样用户不用在页面里再找一遍按钮，也不会对着灰掉的「下一步」干等。
             bool repair = panel.WantsPrimaryAction;
 
-            NextButton.Content = L.Get(repair
-                ? panel.PrimaryActionLabelKey
-                : _step == TotalSteps
-                    ? "Setup.Action.Finish"
-                    : "Setup.Action.Next");
+            // 长任务进行中：文案换成「处理中…」并转圈。
+            // 以前只是把按钮置灰，用户点「创建」之后看不出任何变化，以为没点上。
+            bool busy = panel.IsBusy;
+
+            FooterText.Text = L.Get(busy
+                ? "Setup.Action.Working"
+                : repair
+                    ? panel.PrimaryActionLabelKey
+                    : _step == TotalSteps
+                        ? "Setup.Action.Finish"
+                        : "Setup.Action.Next");
+
+            FooterRing.IsActive = busy;
+            FooterRing.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+
+            // 按钮内容换成了 StackPanel，读屏与自动化拿不到文字：显式同步一份名字
+            AutomationProperties.SetName(NextButton, FooterText.Text);
 
             NextButton.IsEnabled = repair || (panel.CanContinue && !panel.IsBusy);
 

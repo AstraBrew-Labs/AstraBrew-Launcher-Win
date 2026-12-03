@@ -380,6 +380,7 @@ namespace AstraBrew_Launcher.Services
                     StandardOutputEncoding = Encoding.UTF8,
                     StandardErrorEncoding = Encoding.UTF8,
                 };
+                ShellRunner.ApplyWindow(startInfo);
 
                 using Process? process = Process.Start(startInfo);
                 if (process is null)

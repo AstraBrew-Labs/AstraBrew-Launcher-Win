@@ -643,7 +643,10 @@ namespace AstraBrew_Launcher.Views.Onboarding
             if (!trial.Ok)
             {
                 status.Text = trial.Error is { Length: > 0 } error ? error : L.Get("Setup.S2.Mirror.Rejected");
-                status.Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+
+                // 单条线路没测通不等于「出错了」：红色会让人以为整个测速失败。
+                // 这里要表达的是「这条别用」，用警告色 + 一句人话就够。
+                status.Foreground = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"];
                 return;
             }
 

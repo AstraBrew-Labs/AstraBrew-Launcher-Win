@@ -322,9 +322,23 @@ namespace AstraBrew_Launcher.Services
                 LauncherSettings.SetUserWhitelist(userWhitelist);
             }
 
+            string? backgroundChoice = document.String("tavern", "background_choice");
+
             if (document.Bool("tavern", "allow_background") is { } background)
             {
                 LauncherSettings.SetAllowBackground(background);
+
+                // 老配置只有开关值、没有 background_choice：把它当成用户当年的选择。
+                // 否则升级后第一次切进服务器模式，「默认打开」会覆盖掉用户当初手动关掉的决定。
+                if (string.IsNullOrEmpty(backgroundChoice))
+                {
+                    LauncherSettings.AdoptBackgroundChoice(background);
+                }
+            }
+
+            if (backgroundChoice == "on" || backgroundChoice == "off")
+            {
+                LauncherSettings.AdoptBackgroundChoice(backgroundChoice == "on");
             }
 
             if (ParseId(DataLocations, document.String("tavern", "data_location")) is { } location)
@@ -339,6 +353,26 @@ namespace AstraBrew_Launcher.Services
             {
                 LauncherSettings.SetShowStartupCommand(show);
             }
+
+            if (document.String("console", "terminal") is { Length: > 0 } terminal)
+            {
+                // 旧配置只有 pwsh | cmd；winps 是后加的一档
+                LauncherSettings.SetTerminal(terminal.ToLowerInvariant() switch
+                {
+                    "cmd" => TerminalKind.Cmd,
+                    "winps" => TerminalKind.WindowsPowerShell,
+                    _ => TerminalKind.Pwsh,
+                });
+            }
+
+            if (document.Bool("dev", "show_command_windows") is { } showWindows)
+            {
+                LauncherSettings.SetShowCommandWindows(showWindows);
+            }
+
+            // 全部读完再算一次「关闭启动器后继续运行」：它由启动方式与用户选择共同决定，
+            // 逐项读取时谁先谁后会导致不同结论（迁移代码里就有一条先设模式的路径）。
+            LauncherSettings.ApplyBackgroundPolicy();
         }
 
         /// <summary>日志策略。缺键即出厂值（只保留当天 / 10 MB），不需要迁移。</summary>
@@ -577,6 +611,13 @@ namespace AstraBrew_Launcher.Services
                 LauncherSettings.UserWhitelist,
                 L.Get("Store.UserWhitelist"));
             writer.Bool("allow_background", LauncherSettings.AllowBackground);
+
+            // 只写「用户选过的那一档」，没选过就留空：
+            // allow_background 是当前生效值（非服务器模式会被强制关），不能拿它反推用户意愿
+            if (LauncherSettings.BackgroundChoice is { } backgroundChoice)
+            {
+                writer.String("background_choice", backgroundChoice ? "on" : "off", "on | off");
+            }
             writer.String(
                 "data_location",
                 IdOf(DataLocations, LauncherSettings.DataLocation),
@@ -584,6 +625,21 @@ namespace AstraBrew_Launcher.Services
 
             writer.Section("console");
             writer.Bool("show_startup_command", LauncherSettings.ShowStartupCommand);
+            writer.String(
+                "terminal",
+                LauncherSettings.Terminal switch
+                {
+                    TerminalKind.Cmd => "cmd",
+                    TerminalKind.WindowsPowerShell => "winps",
+                    _ => "pwsh",
+                },
+                "pwsh | winps | cmd");
+
+            writer.Section("dev");
+            writer.Bool(
+                "show_command_windows",
+                LauncherSettings.ShowCommandWindows,
+                L.Get("Store.ShowCommandWindows"));
 
             writer.Section("logging");
             writer.Bool("keep_latest_only", LauncherSettings.KeepLatestLogsOnly, L.Get("Store.KeepLatestLogs"));

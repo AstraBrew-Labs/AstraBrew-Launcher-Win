@@ -64,6 +64,7 @@ namespace AstraBrew_Launcher.Views.Onboarding
             TavernInstances.ReloadBuiltin();
             _enabled = TavernInstances.Current.IsInstalled && TavernInstances.Current.DepsReady;
             RenderLocals();
+            RefreshBuiltinActions();
             RaiseState();
 
             await Task.CompletedTask;
@@ -89,6 +90,8 @@ namespace AstraBrew_Launcher.Views.Onboarding
             BuiltinProgressPanel.Visibility = Visibility.Collapsed;
             InstallDepsButton.Visibility = Visibility.Collapsed;
             BackToRuntimeButton.Visibility = Visibility.Collapsed;
+            BuiltinEnabledBadge.Visibility = Visibility.Collapsed;
+            InstallBuiltinButton.Visibility = Visibility.Visible;
 
             LocalListHost.Children.Clear();
             ScanStatusText.Text = L.Get("Setup.S4.Scan.Hint");
@@ -129,7 +132,10 @@ namespace AstraBrew_Launcher.Views.Onboarding
                 return;
             }
 
-            StateText.Text = L.Get("Setup.S4.State.Download");
+            // 已经启用过就别再让人「点下载并启用」——按钮这时是「已启用」徽标，根本没有那颗按钮
+            StateText.Text = L.Get(BuiltinActive()
+                ? "Setup.S4.State.BuiltinEnabled"
+                : "Setup.S4.State.Download");
 
             await LoadBuiltinPlanAsync();
         }
@@ -391,6 +397,9 @@ namespace AstraBrew_Launcher.Views.Onboarding
                 StateText.Text = L.F("Setup.S4.State.Enabled", instance.DisplayName);
                 AppNotify.Success(L.Get("Setup.S4.Notify.Enabled"), instance.Path);
                 RenderLocals();
+
+                // 换成本地实例后，内置卡要回到「还能下载/使用」的样子
+                RefreshBuiltinActions();
                 RaiseState();
             }
             else
@@ -422,20 +431,42 @@ namespace AstraBrew_Launcher.Views.Onboarding
                 return;
             }
 
-            try
-            {
-                _plan = await OnboardingInstances.PlanBuiltinAsync(_cts?.Token ?? CancellationToken.None);
+            // 版本解析**不跟步骤令牌走**：步骤重建、用户来回切一下，令牌就被取消，
+            // 界面立刻显示「查版本失败」——这正是「自动获取经常失败、点下载却成功」的来源。
+            // 这是个几十秒内结束的只读请求，脱离步骤生命周期、失败重试一次，比让它随时被掐断稳。
+            Exception? failure = null;
 
-                BuiltinTitleText.Text = L.F("Setup.S4.Builtin.Title", _plan.Revision);
-                BuiltinInfoText.Text = _plan.Note is { Length: > 0 } note
-                    ? L.F("Setup.S4.Builtin.PrepareWithNote", _plan.Revision, note)
-                    : L.F("Setup.S4.Builtin.Prepare", _plan.Revision);
-                InstallBuiltinButton.Content = L.Get("Setup.S4.Builtin.Download");
-            }
-            catch (Exception ex)
+            for (int attempt = 1; attempt <= 2; attempt++)
             {
-                BuiltinInfoText.Text = L.F("Setup.S4.Builtin.CheckFailed", ex.Message);
+                try
+                {
+                    _plan = await OnboardingInstances.PlanBuiltinAsync(CancellationToken.None);
+                    failure = null;
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                    RuntimeLog.Info($"res.plan attempt={attempt} fail={ex.GetType().Name} msg={ex.Message}");
+
+                    if (attempt < 2)
+                    {
+                        await Task.Delay(600);
+                    }
+                }
             }
+
+            if (_plan is null)
+            {
+                BuiltinInfoText.Text = L.F("Setup.S4.Builtin.CheckFailed", failure?.Message ?? string.Empty);
+                return;
+            }
+
+            BuiltinTitleText.Text = L.F("Setup.S4.Builtin.Title", _plan.Revision);
+            BuiltinInfoText.Text = _plan.Note is { Length: > 0 } note
+                ? L.F("Setup.S4.Builtin.PrepareWithNote", _plan.Revision, note)
+                : L.F("Setup.S4.Builtin.Prepare", _plan.Revision);
+            InstallBuiltinButton.Content = L.Get("Setup.S4.Builtin.Download");
         }
 
         private void RenderInstalledBuiltin()
@@ -445,10 +476,41 @@ namespace AstraBrew_Launcher.Views.Onboarding
                 ? "Setup.S4.Builtin.Ready"
                 : "Setup.S4.Builtin.NeedsDeps");
 
-            InstallBuiltinButton.Content = L.Get(TavernInstances.BuiltinRunnable
+            // 只改文字，不替换整个 Content：以前赋字符串会把里面的图标一起顶掉
+            InstallBuiltinText.Text = L.Get(TavernInstances.BuiltinRunnable
                 ? "Setup.S4.Row.Use"
                 : "Setup.S4.Builtin.Download");
-            InstallDepsButton.Visibility = TavernInstances.BuiltinRunnable ? Visibility.Collapsed : Visibility.Visible;
+
+            RefreshBuiltinActions();
+        }
+
+        /// <summary>
+        /// 按「当前用的就是内置实例、而且它跑得起来」决定显示哪一组操作：
+        /// 已启用 → 只留一枚「已启用」徽标（不可点，避免用户以为还要再点一次）；
+        /// 有代码缺依赖 → 「安装依赖」；否则 → 「使用」/「下载并安装」。
+        /// </summary>
+        /// <summary>「当前用的就是内置实例、而且它跑得起来」——按钮与提示都按这个分流。</summary>
+        private static bool BuiltinActive()
+        {
+            TavernInstance current = TavernInstances.Current;
+
+            return current.Kind == TavernInstanceKind.Builtin
+                && current.IsInstalled
+                && current.DepsReady;
+        }
+
+        private void RefreshBuiltinActions()
+        {
+            bool active = BuiltinActive();
+
+            BuiltinEnabledBadge.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+            InstallBuiltinButton.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
+
+            InstallDepsButton.Visibility = !active
+                && TavernInstances.BuiltinInstalled
+                && !TavernInstances.BuiltinRunnable
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
         }
 
         private async void InstallBuiltin_Click(object sender, RoutedEventArgs e)
@@ -523,6 +585,20 @@ namespace AstraBrew_Launcher.Views.Onboarding
                 BuiltinProgressText.Text = result.Message;
                 AppNotify.Error(L.Get("Setup.S4.Notify.BuiltinFailed"), result.Message);
             }
+            catch (OperationCanceledException)
+            {
+                // 用户切走 / 点了别处：安装器内部会自己收尾，这里只把界面恢复
+                BuiltinProgressPanel.Visibility = Visibility.Collapsed;
+            }
+            catch (Exception ex)
+            {
+                // async void 里漏出去的异常会直接杀掉进程。安装再失败也只是「没装成」，
+                // 绝不能连累整个启动器——以前这里没有 catch，装完广播时一次 COMException
+                // 就让窗口整个消失。
+                RuntimeLog.Error($"onb.install crash: {ex.GetType().Name}: {ex.Message}");
+                BuiltinProgressText.Text = ex.Message;
+                AppNotify.Error(L.Get("Setup.S4.Notify.BuiltinFailed"), ex.Message);
+            }
             finally
             {
                 SetBusy(false);
@@ -564,6 +640,16 @@ namespace AstraBrew_Launcher.Views.Onboarding
                 {
                     AppNotify.Error(L.Get("Setup.S4.Notify.DepsFailedBundled"), result.Message);
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                BuiltinProgressPanel.Visibility = Visibility.Collapsed;
+            }
+            catch (Exception ex)
+            {
+                // 同上：异常在这里就地消化，别让它把窗口带走
+                RuntimeLog.Error($"onb.deps crash: {ex.GetType().Name}: {ex.Message}");
+                AppNotify.Error(L.Get("Setup.S4.Notify.DepsFailedBundled"), ex.Message);
             }
             finally
             {

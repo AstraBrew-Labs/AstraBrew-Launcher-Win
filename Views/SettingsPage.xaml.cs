@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -15,6 +16,9 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.Storage;
+using Windows.Storage.FileProperties;
 using Windows.Storage.Pickers;
 using Windows.UI;
 using WinRT.Interop;
@@ -22,6 +26,69 @@ using WinRT.Interop;
 
 namespace AstraBrew_Launcher.Views
 {
+    /// <summary>
+    /// 终端下拉的一项：图标座 + 主标题 + 次说明。
+    /// 做成富行而不是一行纯文字，是为了让「装没装、会用哪个」一眼看清。
+    /// </summary>
+    public sealed class TerminalOption : INotifyPropertyChanged
+    {
+        private ImageSource? _icon;
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public TerminalKind Kind { get; init; }
+
+        public string Title { get; init; } = string.Empty;
+
+        public string Detail { get; init; } = string.Empty;
+
+        /// <summary>图标还没取到时的兜底字形（只在系统拿不到 exe 图标时才会被看到）。</summary>
+        public string Glyph { get; init; } = "\uE756";
+
+        /// <summary>
+        /// 终端软件自己的图标：由系统按 exe 路径取出，跟资源管理器、快捷方式「更改图标」看到的
+        /// 是同一份资源，不自己画、也不预先生成图片文件。
+        ///
+        /// 异步取，拿到后回填；取不到就显示 <see cref="Glyph"/> 兜底。
+        /// </summary>
+        public ImageSource? IconSource
+        {
+            get => _icon;
+            set
+            {
+                if (ReferenceEquals(_icon, value))
+                {
+                    return;
+                }
+
+                _icon = value;
+                Raise(nameof(IconSource));
+                Raise(nameof(IconVisibility));
+                Raise(nameof(GlyphVisibility));
+            }
+        }
+
+        public Visibility IconVisibility => _icon is null ? Visibility.Collapsed : Visibility.Visible;
+
+        public Visibility GlyphVisibility => _icon is null ? Visibility.Visible : Visibility.Collapsed;
+
+        public bool Available { get; init; }
+
+        /// <summary>
+        /// 不可用项的显示强度。模板里的前景色是写死的（主题不会自动帮它变灰），
+        /// 所以这里手动压一层，让「本机未安装」那一档一眼看出点不动。
+        /// </summary>
+        public double ContentOpacity => Available ? 1.0 : 0.45;
+
+        /// <summary>
+        /// 无障碍与自动化读到的名字。不重写的话读屏会念出类型全名
+        /// （AstraBrew_Launcher.Views.TerminalOption），既难听也没信息。
+        /// </summary>
+        public override string ToString() => Title;
+
+        private void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    }
+
     /// <summary>
     /// 设置：按「界面 / 基础 / 控制台 / 运行环境 / 下载 / 网络」分组。
     ///
@@ -48,6 +115,9 @@ namespace AstraBrew_Launcher.Views
         /// <see cref="LoadStateToUi"/> 结束时统一放开。
         /// </summary>
         private bool _sync = true;
+
+        /// <summary>终端下拉的选项（显示名随本机装了哪种 PowerShell 变化）。</summary>
+        private List<TerminalOption> _terminalOptions = new();
 
         /// <summary>
         /// 正在把「加速开关」的开关状态从配置回填到控件。
@@ -202,6 +272,10 @@ namespace AstraBrew_Launcher.Views
                 ShowPath(GlobalDataPathText, GlobalTavernConfig.GlobalDataRoot);
 
                 StartupCommandSwitch.IsOn = LauncherSettings.ShowStartupCommand;
+
+                BuildTerminalOptions();
+
+                ShowCommandWindowsSwitch.IsOn = LauncherSettings.ShowCommandWindows;
 
                 KeepLatestLogsSwitch.IsOn = LauncherSettings.KeepLatestLogsOnly;
 
@@ -395,6 +469,7 @@ namespace AstraBrew_Launcher.Views
             // 整组收起：控制台与日志都是排错用的，小白版不需要
             SetShown(ConsoleSection, !simple);
             SetShown(LogSection, !simple);
+            SetShown(DevSection, !simple);
 
             // 运行环境：小白版一行结论，高手版保留明细
             SetShown(RuntimeSummaryRow, simple);
@@ -446,6 +521,11 @@ namespace AstraBrew_Launcher.Views
             // 判据就是 Pm2Service.IsAvailable（纯文件检查，不起进程，可以每次刷新都问）。
             // 界面必须和运行时问同一个问题，否则又会回到「界面能开、运行时却不用」的老 bug。
             bool pm2Available = Pm2Service.IsAvailable;
+
+            // 「关闭启动器后继续运行」只在服务器模式下露面：普通 / 桌面模式里它恒为关，
+            // 摆在界面上既没作用、又让人以为普通模式也能后台常驻
+            SetShown(DividerBeforeKeepRunning, server);
+            SetShown(KeepRunningRow, server);
 
             BackgroundSwitch.IsEnabled = pm2Available;
             BackgroundSwitch.Opacity = pm2Available ? 1 : 0.45;
@@ -1280,7 +1360,7 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
-            LauncherSettings.SetAllowBackground(BackgroundSwitch.IsOn);
+            LauncherSettings.SetBackgroundChoice(BackgroundSwitch.IsOn);
             MarkDirty();
         }
 
@@ -1305,6 +1385,267 @@ namespace AstraBrew_Launcher.Views
             }
 
             LauncherSettings.SetShowStartupCommand(StartupCommandSwitch.IsOn);
+            MarkDirty();
+        }
+
+        // ==================== 终端 ====================
+
+        /// <summary>
+        /// 终端下拉：只在「需要起 shell 跑脚本」时才有意义。
+        /// 选 pwsh 但本机没有 7 时，提示会写明实际会落到 5.1 还是 cmd —— 让用户知道真实行为，
+        /// 而不是选完发现行为没变。
+        /// </summary>
+        private void BuildTerminalOptions()
+        {
+            bool hasSeven = ShellRunner.HasPwsh;
+            bool hasLegacy = ShellRunner.HasWindowsPowerShell;
+
+            string ready = L.Get("Settings.Terminal.Detail.Ready");
+            string missing = L.Get("Settings.Terminal.Detail.Missing");
+
+            _terminalOptions = new List<TerminalOption>
+            {
+                new()
+                {
+                    Kind = TerminalKind.Pwsh,
+                    Title = L.Get("Settings.Terminal.Name.Pwsh"),
+                    Detail = hasSeven ? $"7.x · {ready}" : missing,
+                    Glyph = "\uE943",
+                    Available = hasSeven,
+                },
+                new()
+                {
+                    Kind = TerminalKind.WindowsPowerShell,
+                    Title = L.Get("Settings.Terminal.Name.WinPs"),
+                    Detail = hasLegacy ? $"5.1 · {ready}" : missing,
+                    Glyph = "\uE756",
+                    Available = hasLegacy,
+                },
+                new()
+                {
+                    Kind = TerminalKind.Cmd,
+                    Title = L.Get("Settings.Terminal.Name.Cmd"),
+                    Detail = L.Get("Settings.Terminal.Detail.Cmd"),
+                    Glyph = "\uE756",
+                    Available = true,
+                },
+            };
+
+            _sync = true;
+            try
+            {
+                TerminalCombo.ItemsSource = _terminalOptions;
+
+                // 选中「实际会用哪个」，而不是「设置里写的是哪个」：
+                // 设置指向的那档没装时它会被禁用，把下拉停在一个点不动的项上只会更糊涂。
+                // 设置本身不动——用户装回 pwsh 之后还是按他的偏好来。
+                int selected = IndexOfHost(ShellRunner.Resolve());
+
+                if (selected < 0 || selected >= _terminalOptions.Count || !_terminalOptions[selected].Available)
+                {
+                    // 实际生效的那档也不可用（探测结果与选项不同步时的兜底）：落到第一个能用的
+                    selected = _terminalOptions.FindIndex(item => item.Available);
+
+                    // cmd 永远可用；真到这一步说明选项构造有问题，别让下拉留空
+                    if (selected < 0)
+                    {
+                        selected = _terminalOptions.Count - 1;
+                    }
+                }
+
+                TerminalCombo.SelectedIndex = selected;
+                UpdateTerminalHint();
+            }
+            finally
+            {
+                _sync = false;
+            }
+
+            // 图标走系统异步取，先让下拉能显示文字，图标到位了再补上（不阻塞打开设置）
+            _ = FillTerminalIconsAsync(_terminalOptions);
+        }
+
+        /// <summary>
+        /// 按 exe 路径取它在资源管理器里显示的那个图标。
+        ///
+        /// 走系统的缩略图接口，跟快捷方式「更改图标」看到的是同一份资源：
+        /// 不预生成图片，也不自己画，换了新版本终端图标也跟着变。
+        /// </summary>
+        private static async Task<ImageSource?> LoadShellIconAsync(string? exePath)
+        {
+            if (string.IsNullOrEmpty(exePath))
+            {
+                return null;
+            }
+
+            try
+            {
+                StorageFile file = await StorageFile.GetFileFromPathAsync(exePath);
+
+                // SingleItem 对 exe 不一定有缩略图（返回 0 字节），ListView 档才是「文件图标」，
+                // 两个都试一遍：先试哪个都不吃亏，反正只跑一次。
+                foreach (ThumbnailMode mode in new[] { ThumbnailMode.SingleItem, ThumbnailMode.ListView })
+                {
+                    using StorageItemThumbnail thumbnail = await file.GetThumbnailAsync(
+                        mode,
+                        64,
+                        ThumbnailOptions.ResizeThumbnail);
+
+                    if (thumbnail is null || thumbnail.Size == 0)
+                    {
+                        continue;
+                    }
+
+                    var image = new BitmapImage();
+                    await image.SetSourceAsync(thumbnail);
+
+                    RuntimeLog.Info($"settings.terminal.icon ok mode={mode} bytes={thumbnail.Size} path={exePath}");
+                    return image;
+                }
+
+                RuntimeLog.Info($"settings.terminal.icon empty path={exePath}");
+                return null;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // 少一张图而已，不能把设置页带崩
+                RuntimeLog.Info($"settings.terminal.icon fail={ex.GetType().Name} path={exePath}");
+                return null;
+            }
+        }
+
+        /// <summary>依次给三档补上各自的 exe 图标；拿不到的那档继续用字形。</summary>
+        private async Task FillTerminalIconsAsync(List<TerminalOption> options)
+        {
+            var loaded = new List<(TerminalOption Option, ImageSource Icon)>();
+
+            foreach (TerminalOption option in options)
+            {
+                ShellHost host = option.Kind switch
+                {
+                    TerminalKind.Pwsh => ShellHost.Pwsh,
+                    TerminalKind.WindowsPowerShell => ShellHost.WindowsPowerShell,
+                    _ => ShellHost.Cmd,
+                };
+
+                ImageSource? icon = await LoadShellIconAsync(ShellRunner.Locate(host));
+
+                if (icon is not null)
+                {
+                    loaded.Add((option, icon));
+                }
+            }
+
+            if (loaded.Count == 0)
+            {
+                return;
+            }
+
+            // 回 UI 线程再改属性：绑定引擎在别的线程上收到 PropertyChanged 会静默失效，
+            // 表现就是「图已经取到了，界面还是兜底字形」。
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!ReferenceEquals(options, _terminalOptions))
+                {
+                    // 期间换过语言、列表已重建，这批图标属于旧对象，丢掉
+                    return;
+                }
+
+                foreach ((TerminalOption option, ImageSource icon) in loaded)
+                {
+                    option.IconSource = icon;
+                }
+
+                RuntimeLog.Info($"settings.terminal.icon applied count={loaded.Count}");
+            });
+        }
+
+        private static int IndexOfHost(ShellHost host) => host switch
+        {
+            ShellHost.WindowsPowerShell => 1,
+            ShellHost.Cmd => 2,
+            _ => 0,
+        };
+
+        /// <summary>
+        /// 提示写「实际会用哪个」：选了但本机没有时，这里立刻说清降级到了哪儿，
+        /// 而不是让用户以为选择没生效。
+        /// </summary>
+        private void UpdateTerminalHint()
+        {
+            ShellHost effective = ShellRunner.Resolve();
+            string name = L.Get(effective switch
+            {
+                ShellHost.Pwsh => "Settings.Terminal.Name.Pwsh",
+                ShellHost.WindowsPowerShell => "Settings.Terminal.Name.WinPs",
+                _ => "Settings.Terminal.Name.Cmd",
+            });
+
+            // 提示走行说明，不跟下拉挤一行：下拉里已经有图标 + 名称 + 状态，
+            // 再在旁边塞一段字会把整行顶出卡片宽度
+            TerminalRow.Description = effective == ChosenHost
+                ? L.F("Settings.Terminal.Hint.Using", name)
+                : L.F("Settings.Terminal.Hint.Missing", name);        }
+
+        private static ShellHost ChosenHost => LauncherSettings.Terminal switch
+        {
+            TerminalKind.Pwsh => ShellHost.Pwsh,
+            TerminalKind.WindowsPowerShell => ShellHost.WindowsPowerShell,
+            _ => ShellHost.Cmd,
+        };
+
+        /// <summary>
+        /// 展开下拉时按可用性禁用对应项。
+        ///
+        /// `ComboBox` 没有 `ContainerContentChanging`（那是 ListViewBase 的），项容器只在展开时生成，
+        /// 所以在 `DropDownOpened` 里逐项设置；再排一次队列兜底，避免容器晚一步才生成。
+        /// </summary>
+        private void TerminalCombo_DropDownOpened(object? sender, object e)
+        {
+            ApplyTerminalAvailability();
+            DispatcherQueue.TryEnqueue(ApplyTerminalAvailability);
+        }
+
+        private void ApplyTerminalAvailability()
+        {
+            for (var i = 0; i < _terminalOptions.Count; i++)
+            {
+                if (TerminalCombo.ContainerFromIndex(i) is ComboBoxItem item)
+                {
+                    item.IsEnabled = _terminalOptions[i].Available;
+                }
+            }
+        }
+
+        private void TerminalCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_sync || TerminalCombo.SelectedItem is not TerminalOption option)
+            {
+                return;
+            }
+
+            // 未安装的那档在容器层已经禁选，这里再挡一次：万一某条路径把它设成选中项，
+            // 也不该把一个跑不起来的终端写进设置。
+            if (!option.Available)
+            {
+                return;
+            }
+
+            LauncherSettings.SetTerminal(option.Kind);
+            UpdateTerminalHint();
+            MarkDirty();
+        }
+
+        // ==================== 开发调试 ====================
+
+        private void ShowCommandWindowsSwitch_Toggled(object sender, RoutedEventArgs e)
+        {
+            if (_sync)
+            {
+                return;
+            }
+
+            LauncherSettings.SetShowCommandWindows(ShowCommandWindowsSwitch.IsOn);
             MarkDirty();
         }
 

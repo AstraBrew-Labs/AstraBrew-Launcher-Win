@@ -171,10 +171,17 @@ namespace AstraBrew_Launcher.Services
                     StandardOutputEncoding = Encoding.UTF8,
                     StandardErrorEncoding = Encoding.UTF8,
                 };
+                ShellRunner.ApplyWindow(startInfo);
 
                 // 不要 peeled 行（^{}）；-c 三项与安装时的 clone 保持一致的网络行为
+                // 凭据助手一律禁用：中转端偶发的 401 会让 git 去拉 GCM / askpass，
+                // 那类程序会自己开一个控制台——用户看到的就是「命令行窗口一闪而过」
                 startInfo.ArgumentList.Add("-c");
                 startInfo.ArgumentList.Add("credential.interactive=false");
+                startInfo.ArgumentList.Add("-c");
+                startInfo.ArgumentList.Add("credential.helper=");
+                startInfo.ArgumentList.Add("-c");
+                startInfo.ArgumentList.Add("core.askPass=");
                 startInfo.ArgumentList.Add("ls-remote");
                 startInfo.ArgumentList.Add("--refs");
                 startInfo.ArgumentList.Add(url);
@@ -182,6 +189,7 @@ namespace AstraBrew_Launcher.Services
                 // 私库或代理要求凭据时，绝不能弹出终端等人输入：直接失败，退回直连
                 startInfo.Environment["GIT_TERMINAL_PROMPT"] = "0";
                 startInfo.Environment["GIT_ASKPASS"] = string.Empty;
+                startInfo.Environment["GCM_INTERACTIVE"] = "Never";
                 startInfo.Environment["LC_ALL"] = "C";
 
                 using Process? process = Process.Start(startInfo);

@@ -101,6 +101,17 @@ namespace AstraBrew_Launcher
             SingleInstance.Listen(message =>
                 window.DispatcherQueue.TryEnqueue(() => window.HandleDeepLink(message)));
 
+            // 资源预加载：等窗口画完再开始（800 ms），不占启动关键路径。
+            // 它只是把「第一次进资源页」的等待提前，失败静默，进页面时照常按需加载。
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(TimeSpan.FromSeconds(0.8)).ConfigureAwait(false);
+                AstraBrew_Launcher.Services.LibraryCache.WarmUp();
+            });
+
+            // 解析一次终端：日志里留下「这次用的哪个 shell」，设置改了没生效时一眼能看出来
+            _ = Task.Run(() => AstraBrew_Launcher.Services.ShellRunner.Resolve());
+
             if (deepLink is { Length: > 0 })
             {
                 window.HandleDeepLink(deepLink);

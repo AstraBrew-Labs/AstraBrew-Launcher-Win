@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:AstraBrew_Launcher.Views.Controls"
+    xmlns:views="using:AstraBrew_Launcher.Views"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
@@ -365,12 +366,12 @@
                                     SelectionChanged="StartModePicker_SelectionChanged" />
                             </controls:SettingRow>
 
-                            <Rectangle Style="{StaticResource RowDividerStyle}" />
+                            <Rectangle x:Name="DividerBeforeKeepRunning" Style="{StaticResource RowDividerStyle}" />
 
                             <!--
-                                关窗行为与启动方式无关：普通 / 桌面 / 服务器模式下，关掉启动器该不该停服是同一件事。
-                                以前它锁在「服务器模式」子行里，桌面模式用户根本看不到，
-                                「开着继续运行却被杀掉」于是成了必然。
+                                「关闭启动器后继续运行」是服务器模式专属：
+                                其它模式下这一行隐藏、值强制为关（隐藏的开关若还是 true，用户既看不到也关不掉）。
+                                服务器模式下显示，并按用户上次的选择决定开或关——没选过才默认打开。
                             -->
                             <controls:SettingRow
                                 x:Name="KeepRunningRow"
@@ -580,6 +581,80 @@
                                     x:Name="StartupCommandSwitch"
                                     Style="{StaticResource RowSwitchStyle}"
                                     Toggled="StartupCommandSwitch_Toggled" />
+                            </controls:SettingRow>
+
+                            <Rectangle Style="{StaticResource RowDividerStyle}" />
+
+                            <!--
+                                终端：只影响「需要起 shell 跑脚本」的场合。选 pwsh 时按
+                                pwsh(7+) → Windows PowerShell(5.1) → cmd 的顺序找，本机没有 7 也能用。
+                            -->
+                            <controls:SettingRow
+                                x:Name="TerminalRow"
+                                Glyph="&#xE756;"
+                                TitleKey="Settings.Row.Terminal.Title"
+                                WrapAt="620">
+                                <ComboBox
+                                    x:Name="TerminalCombo"
+                                    Width="260"
+                                    DropDownOpened="TerminalCombo_DropDownOpened"
+                                    SelectionChanged="TerminalCombo_SelectionChanged">
+                                        <!--
+                                            未安装的那一档直接禁选：让用户先选中、再被告知「不可用，已降级」
+                                            等于先骗一次；点不动才是诚实做法，副行里也写明了「本机未安装」。
+                                        -->
+                                        <ComboBox.ItemContainerStyle>
+                                            <Style TargetType="ComboBoxItem">
+                                                <Setter Property="IsEnabled" Value="{Binding Available}" />
+                                            </Style>
+                                        </ComboBox.ItemContainerStyle>
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="views:TerminalOption">
+                                                <!--  不可用项再压一层透明度：模板里的前景色是写死的，不会跟着禁用态变灰  -->
+                                                <Grid
+                                                    Padding="0,3"
+                                                    ColumnSpacing="10"
+                                                    Opacity="{x:Bind ContentOpacity}">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <!--
+                                                        用终端软件自己的图标：由系统按 exe 路径取出，
+                                                        和资源管理器 / 快捷方式「更改图标」看到的是同一份。
+                                                        取不到时退回字形，不留空位。
+                                                    -->
+                                                    <Grid
+                                                        Width="24"
+                                                        Height="24"
+                                                        VerticalAlignment="Center">
+                                                        <Image
+                                                            Source="{x:Bind IconSource, Mode=OneWay}"
+                                                            Stretch="Uniform"
+                                                            Visibility="{x:Bind IconVisibility, Mode=OneWay}" />
+                                                        <FontIcon
+                                                            FontSize="16"
+                                                            Glyph="{x:Bind Glyph}"
+                                                            Visibility="{x:Bind GlyphVisibility, Mode=OneWay}" />
+                                                    </Grid>
+                                                    <StackPanel
+                                                        Grid.Column="1"
+                                                        VerticalAlignment="Center"
+                                                        Spacing="1">
+                                                        <TextBlock
+                                                            FontSize="13"
+                                                            Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                            Text="{x:Bind Title}" />
+                                                        <TextBlock
+                                                            FontSize="11"
+                                                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                            Text="{x:Bind Detail}"
+                                                            TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
                             </controls:SettingRow>
                         </StackPanel>
                     </Border>
@@ -1137,6 +1212,43 @@
                                         </StackPanel>
                                     </Button>
                                 </StackPanel>
+                            </controls:SettingRow>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!--  ==================== 开发调试 ====================  -->
+                <StackPanel x:Name="DevSection" Spacing="11">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border
+                            Background="#1FC23934"
+                            Style="{StaticResource SectionIconTileStyle}">
+                            <FontIcon FontSize="17" Foreground="#FFC23934" Glyph="&#xE756;" />
+                        </Border>
+                        <StackPanel
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            Spacing="2">
+                            <TextBlock Style="{StaticResource SectionHeaderTitleStyle}" controls:Loc.Text="Settings.Group.Dev.Title" />
+                            <TextBlock Style="{StaticResource FieldHintTextStyle}" controls:Loc.Text="Settings.Group.Dev.Hint" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Style="{StaticResource SectionCardStyle}">
+                        <StackPanel>
+                            <controls:SettingRow
+                                DescriptionKey="Settings.Row.ShowCommandWindows.Description"
+                                Glyph="&#xE7F4;"
+                                TitleKey="Settings.Row.ShowCommandWindows.Title"
+                                WrapAt="620">
+                                <ToggleSwitch
+                                    x:Name="ShowCommandWindowsSwitch"
+                                    Style="{StaticResource RowSwitchStyle}"
+                                    Toggled="ShowCommandWindowsSwitch_Toggled" />
                             </controls:SettingRow>
                         </StackPanel>
                     </Border>

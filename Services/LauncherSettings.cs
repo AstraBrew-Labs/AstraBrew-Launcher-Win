@@ -1,4 +1,5 @@
 ﻿using System;
+using System.IO;
 
 namespace AstraBrew_Launcher.Services
 {
@@ -8,6 +9,21 @@ namespace AstraBrew_Launcher.Services
         System,
         Light,
         Dark,
+    }
+
+    /// <summary>
+    /// 调用命令行时用哪个终端。
+    ///
+    /// 三档分开选，不再「PowerShell 自动挑」：
+    /// <see cref="Pwsh"/> = PowerShell 7（pwsh.exe）、<see cref="WindowsPowerShell"/> = 系统自带 5.1、
+    /// <see cref="Cmd"/> = 命令提示符。
+    /// 默认值按可用性定：装了 7 就是 7，没有就用 5.1，再没有才 cmd（见 <see cref="DefaultTerminal"/>）。
+    /// </summary>
+    public enum TerminalKind
+    {
+        Pwsh,
+        WindowsPowerShell,
+        Cmd,
     }
 
     /// <summary>界面语言。</summary>
@@ -248,6 +264,15 @@ namespace AstraBrew_Launcher.Services
         /// <summary>控制台里回显实际执行的启动命令。</summary>
         public static bool ShowStartupCommand => _showStartupCommand;
 
+        /// <summary>调用命令行时用哪个终端（默认 pwsh 家族）。</summary>
+        public static TerminalKind Terminal => _terminal;
+
+        /// <summary>
+        /// 调用命令行时显示窗口。默认关：正常使用时所有子进程都隐藏窗口，
+        /// 打开后能看到每条命令的黑框，用来排查「命令到底跑没跑、卡在哪」。
+        /// </summary>
+        public static bool ShowCommandWindows => _showCommandWindows;
+
         /// <summary>
         /// 只保留最新日志（默认开）：运行日志按天切文件，启动时删掉更早的日期。
         /// 关掉后按天保留全部历史，只受容量上限约束。
@@ -384,7 +409,42 @@ namespace AstraBrew_Launcher.Services
 
         public static void SetCpuCores(CpuCorePreference value) => Set(ref _cpuCores, value);
 
-        public static void SetStartMode(QuickStartMode value) => Set(ref _startMode, value);
+        public static void SetStartMode(QuickStartMode value)
+        {
+            Set(ref _startMode, value);
+
+            // 启动方式决定「继续运行」露不露面：切换时一并重算，
+            // 不管调用方是设置页、启动引导还是配置文件回写，走的都是这一处
+            ApplyBackgroundPolicy();
+        }
+
+        /// <summary>用户对「关闭启动器后继续运行」的显式选择；null = 从未选过。</summary>
+        public static bool? BackgroundChoice => _backgroundChoice;
+
+        /// <summary>
+        /// 「关闭启动器后继续运行」是**服务器模式专属**：
+        /// · 服务器模式：恢复用户上次的选择；从没选过就默认打开；
+        /// · 其它模式：强制关闭（该行在界面上是隐藏的，保持 true 用户既看不到也关不掉）。
+        ///
+        /// 只改生效值，不动 <see cref="BackgroundChoice"/>——用户的选择要留到下次切回服务器模式。
+        /// </summary>
+        public static void ApplyBackgroundPolicy()
+        {
+            Set(ref _allowBackground, ServerMode && (_backgroundChoice ?? true));
+        }
+
+        /// <summary>用户在设置里拨动开关：记下选择，并立刻按模式生效。</summary>
+        public static void SetBackgroundChoice(bool value)
+        {
+            Set(ref _backgroundChoice, (bool?)value);
+            ApplyBackgroundPolicy();
+        }
+
+        /// <summary>
+        /// 从配置文件恢复用户的选择。只记选择、不改生效值——
+        /// 生效值统一由 <see cref="ApplyBackgroundPolicy"/> 在设置全部读完之后算。
+        /// </summary>
+        public static void AdoptBackgroundChoice(bool value) => Set(ref _backgroundChoice, (bool?)value);
 
         public static void SetRememberTavernWindow(bool value) => Set(ref _rememberTavernWindow, value);
 
@@ -427,6 +487,10 @@ namespace AstraBrew_Launcher.Services
         public static void SetDataLocation(DataLocationMode value) => Set(ref _dataLocation, value);
 
         public static void SetShowStartupCommand(bool value) => Set(ref _showStartupCommand, value);
+
+        public static void SetTerminal(TerminalKind value) => Set(ref _terminal, value);
+
+        public static void SetShowCommandWindows(bool value) => Set(ref _showCommandWindows, value);
 
         public static void SetKeepLatestLogsOnly(bool value) => Set(ref _keepLatestLogsOnly, value);
 
@@ -548,9 +612,15 @@ namespace AstraBrew_Launcher.Services
             _exportPath = DefaultExportPath;
             _serviceScope = ServiceScopeSetting.Lan;
             _userWhitelist = string.Empty;
-            _allowBackground = true;
+
+            // 出厂是普通模式：后台常驻先关掉、用户选择也清空，等真的切到服务器模式再说
+            _allowBackground = false;
+            _backgroundChoice = null;
+
             _dataLocation = DataLocationMode.Global;
             _showStartupCommand = true;
+            _terminal = DefaultTerminal();
+            _showCommandWindows = false;
             _keepLatestLogsOnly = true;
             _logMaxSizeMb = DefaultLogMaxSizeMb;
             _runtime = RuntimeSource.Builtin;
@@ -587,8 +657,76 @@ namespace AstraBrew_Launcher.Services
         private static ServiceScopeSetting _serviceScope = ServiceScopeSetting.Lan;
         private static string _userWhitelist = string.Empty;
         private static bool _allowBackground = true;
+
+        /// <summary>
+        /// 用户对「关闭启动器后继续运行」的**显式选择**；null 表示从未选过。
+        ///
+        /// 需要单独记一份，因为它和 <see cref="_allowBackground"/>（当前生效值）会被系统改写：
+        /// 切出服务器模式时后台常驻必须强制关（选项已经隐藏，留着 true 用户就关不掉了），
+        /// 但那次关闭不是用户的意愿——只改生效值，这里保持用户当初选的那一档。
+        /// </summary>
+        private static bool? _backgroundChoice;
+
         private static DataLocationMode _dataLocation = DataLocationMode.Global;
         private static bool _showStartupCommand = true;
+        private static TerminalKind _terminal = DefaultTerminal();
+        private static bool _showCommandWindows;
+
+        /// <summary>
+        /// 出厂默认终端：装了 PowerShell 7 就选 7，否则用系统自带的 5.1，再没有才 cmd。
+        ///
+        /// 直接查文件而不是问 <see cref="ShellRunner"/>：ShellRunner 反过来要读 <see cref="Terminal"/>，
+        /// 静态初始化阶段互相调用会拿不到确定值。
+        /// </summary>
+        private static TerminalKind DefaultTerminal()
+        {
+            if (PwshPresent())
+            {
+                return TerminalKind.Pwsh;
+            }
+
+            return WindowsPowerShellPresent() ? TerminalKind.WindowsPowerShell : TerminalKind.Cmd;
+        }
+
+        private static bool PwshPresent()
+        {
+            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            if (HasFile(Path.Combine(programFiles, "PowerShell", "7", "pwsh.exe")))
+            {
+                return true;
+            }
+
+            string path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+            foreach (string raw in path.Split(Path.PathSeparator))
+            {
+                string dir = raw.Trim().Trim('"');
+                if (dir.Length > 0 && HasFile(Path.Combine(dir, "pwsh.exe")))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool WindowsPowerShellPresent() =>
+            HasFile(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.System),
+                "WindowsPowerShell",
+                "v1.0",
+                "powershell.exe"));
+
+        private static bool HasFile(string path)
+        {
+            try
+            {
+                return path.Length > 0 && File.Exists(path);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
 
         /// <summary>只保留最新日志；见 <see cref="KeepLatestLogsOnly"/>。</summary>
         private static bool _keepLatestLogsOnly = true;

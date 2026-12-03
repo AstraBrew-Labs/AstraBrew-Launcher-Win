@@ -105,6 +105,7 @@ namespace AstraBrew_Launcher.Services
                     StandardOutputEncoding = Encoding.UTF8,
                     StandardErrorEncoding = Encoding.UTF8,
                 };
+                ShellRunner.ApplyWindow(startInfo);
 
                 startInfo.ArgumentList.Add(npmCli);
                 startInfo.ArgumentList.Add("install");

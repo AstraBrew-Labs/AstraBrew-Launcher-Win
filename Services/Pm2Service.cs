@@ -455,6 +455,7 @@ public sealed record Pm2LaunchSpec(
                 StandardOutputEncoding = new UTF8Encoding(false),
                 StandardErrorEncoding = new UTF8Encoding(false),
             };
+            ShellRunner.ApplyWindow(startInfo);
 
             // 顺序讲究：先拼好 node/git 的 PATH，再让 Pm2Installer 往前面插 InstallRoot——
             // 它只在前者里没有 InstallRoot 时插入，顺序反了会丢掉 node/git 路径

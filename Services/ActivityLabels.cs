@@ -35,6 +35,8 @@ namespace AstraBrew_Launcher.Services
             ["SetAllowBackground"] = "Settings.Row.KeepRunning.Title",
             ["SetDataLocation"] = "Settings.Row.DataLocation.Title",
             ["SetShowStartupCommand"] = "Settings.Row.EchoCommands.Title",
+            ["SetTerminal"] = "Settings.Row.Terminal.Title",
+            ["SetShowCommandWindows"] = "Settings.Row.ShowCommandWindows.Title",
             ["SetKeepLatestLogsOnly"] = "Settings.Row.KeepLatestLogs.Title",
             ["SetLogMaxSizeMb"] = "Settings.Row.LogMaxSize.Title",
             ["SetRuntime"] = "Settings.Row.RuntimeSource.Title",

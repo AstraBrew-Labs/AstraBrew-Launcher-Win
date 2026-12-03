@@ -551,12 +551,9 @@ namespace AstraBrew_Launcher.Services
 
                 arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{scriptPath}\"";
 
-                var startInfo = new ProcessStartInfo("powershell.exe", arguments)
-                {
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    WorkingDirectory = versionDir,
-                };
+                // 覆盖安装要跑一段 PowerShell：交给 ShellRunner 挑可用的宿主
+                // （Win10 上通常只有 5.1，没有 pwsh 7），窗口策略也由它统一处理。
+                ProcessStartInfo startInfo = ShellRunner.PowerShellFile(scriptPath, versionDir);
 
                 Process.Start(startInfo);
                 return true;

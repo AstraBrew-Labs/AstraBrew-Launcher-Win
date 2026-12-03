@@ -284,7 +284,7 @@
     <value>关闭启动器后继续运行</value>
   </data>
   <data name="Settings.Row.KeepRunning.Description" xml:space="preserve">
-    <value>交给 PM2 托管：关掉启动器或酒馆窗口后，服务继续在后台运行。</value>
+    <value>服务器模式专用：交给 PM2 托管，关掉启动器或酒馆窗口后服务继续在后台运行。</value>
   </data>
   <data name="Settings.Row.ReverseProxy.Title" xml:space="preserve">
     <value>反向代理</value>
@@ -1201,6 +1201,9 @@
   <data name="Setup.Action.Next" xml:space="preserve">
     <value>下一步</value>
   </data>
+  <data name="Setup.Action.Working" xml:space="preserve">
+    <value>处理中…</value>
+  </data>
   <data name="Setup.Action.Finish" xml:space="preserve">
     <value>完成</value>
   </data>
@@ -1723,6 +1726,9 @@
   <data name="Setup.S4.Builtin.Download" xml:space="preserve">
     <value>下载并启用</value>
   </data>
+  <data name="Setup.S4.Builtin.Enabled" xml:space="preserve">
+    <value>已启用</value>
+  </data>
   <data name="Setup.S4.Builtin.InstallDeps" xml:space="preserve">
     <value>补装零件</value>
   </data>
@@ -1757,7 +1763,7 @@
     <value>零件没装上</value>
   </data>
   <data name="Setup.S4.State.BuiltinEnabled" xml:space="preserve">
-    <value>内置酒馆能用了，点「完成」收工。</value>
+    <value>内置酒馆已启用，点「下一步」继续。</value>
   </data>
   <data name="Setup.S4.Notify.BuiltinEnabled" xml:space="preserve">
     <value>内置酒馆已经启用</value>
@@ -5917,6 +5923,15 @@
   <data name="Bm.Timeout" xml:space="preserve">
     <value>超时（{0} 秒没拉完）</value>
   </data>
+  <data name="Bm.Err.Broken" xml:space="preserve">
+    <value>不可用 · 数据不完整</value>
+  </data>
+  <data name="Bm.Err.Unreachable" xml:space="preserve">
+    <value>连不上</value>
+  </data>
+  <data name="Bm.Err.Clone" xml:space="preserve">
+    <value>拉取失败</value>
+  </data>
   <data name="Np.PingCannotStart" xml:space="preserve">
     <value>无法启动 ping</value>
   </data>
@@ -6949,6 +6964,12 @@
   <data name="Setup.S5.Blocking.Missing" xml:space="preserve">
     <value>还没有配置文件，点「创建」下载一份</value>
   </data>
+  <data name="Setup.S5.Path.Label" xml:space="preserve">
+    <value>配置文件位置</value>
+  </data>
+  <data name="Setup.S5.Creating" xml:space="preserve">
+    <value>正在下载官方默认配置…</value>
+  </data>
   <data name="Setup.S5.Failed.Body" xml:space="preserve">
     <value>没能下载默认配置，检查网络后再点一次「创建」。</value>
   </data>
@@ -7254,5 +7275,80 @@
   </data>
   <data name="Logs.Activity.Hint.File" xml:space="preserve">
     <value>点击只看这份日志：{0}</value>
+  </data>
+  <data name="Onb.TagFallback" xml:space="preserve">
+    <value>版本列表暂时取不到，按 git 上的最新版 {0} 准备</value>
+  </data>
+  <data name="Settings.Row.Terminal.Title" xml:space="preserve">
+    <value>调用命令行用哪个终端</value>
+  </data>
+  <data name="Settings.Terminal.Pwsh" xml:space="preserve">
+    <value>PowerShell 7（pwsh）</value>
+  </data>
+  <data name="Settings.Terminal.PwshViaWinPs" xml:space="preserve">
+    <value>PowerShell（系统自带 5.1）</value>
+  </data>
+  <data name="Settings.Terminal.PwshUnavailable" xml:space="preserve">
+    <value>PowerShell（本机没有，将用 cmd）</value>
+  </data>
+  <data name="Settings.Terminal.Cmd" xml:space="preserve">
+    <value>命令提示符（cmd）</value>
+  </data>
+  <data name="Settings.Terminal.Hint.Pwsh" xml:space="preserve">
+    <value>已检测到 PowerShell 7</value>
+  </data>
+  <data name="Settings.Terminal.Hint.WinPs" xml:space="preserve">
+    <value>没有 PowerShell 7，用系统自带的 5.1</value>
+  </data>
+  <data name="Settings.Terminal.Hint.Cmd" xml:space="preserve">
+    <value>没有可用的 PowerShell，命令会走 cmd</value>
+  </data>
+  <data name="Settings.Group.Dev.Title" xml:space="preserve">
+    <value>开发调试</value>
+  </data>
+  <data name="Settings.Group.Dev.Hint" xml:space="preserve">
+    <value>排错用的开关，日常使用不需要改动。</value>
+  </data>
+  <data name="Settings.Row.ShowCommandWindows.Title" xml:space="preserve">
+    <value>调用命令行时显示窗口</value>
+  </data>
+  <data name="Settings.Row.ShowCommandWindows.Description" xml:space="preserve">
+    <value>打开后，启动器调用外部命令时会弹出命令行窗口，用来排查命令是否执行、卡在哪一步。平时请保持关闭。</value>
+  </data>
+  <data name="Store.ShowCommandWindows" xml:space="preserve">
+    <value>调用命令行时显示窗口（排错用）</value>
+  </data>
+  <data name="Shell.NoPowerShell" xml:space="preserve">
+    <value>没有可用的 PowerShell，无法执行该脚本</value>
+  </data>
+  <data name="Shell.CannotStart" xml:space="preserve">
+    <value>无法启动命令行</value>
+  </data>
+  <data name="Settings.Terminal.Name.Pwsh" xml:space="preserve">
+    <value>PowerShell 7</value>
+  </data>
+  <data name="Settings.Terminal.Name.WinPs" xml:space="preserve">
+    <value>Windows PowerShell</value>
+  </data>
+  <data name="Settings.Terminal.Name.Cmd" xml:space="preserve">
+    <value>命令提示符</value>
+  </data>
+  <data name="Settings.Terminal.Detail.Ready" xml:space="preserve">
+    <value>已安装</value>
+  </data>
+  <data name="Settings.Terminal.Detail.Missing" xml:space="preserve">
+    <value>本机未安装</value>
+  </data>
+  <data name="Settings.Terminal.Detail.Cmd" xml:space="preserve">
+    <value>始终可用 · 兜底方案</value>
+  </data>
+  <data name="Settings.Terminal.Hint.Using" xml:space="preserve">
+    <value>当前使用：{0}</value>
+  </data>
+  <data name="Settings.Terminal.Hint.Fallback" xml:space="preserve">
+    <value>所选不可用，已改用 {0}</value>
+  </data>
+  <data name="Settings.Terminal.Hint.Missing" xml:space="preserve">
+    <value>设置里那档本机没有装，已改用 {0}</value>
   </data>
 </root>

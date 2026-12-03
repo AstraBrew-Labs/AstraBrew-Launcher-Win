@@ -162,11 +162,28 @@ namespace AstraBrew_Launcher.Services
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8,
             };
+
+            // 命令行窗口一闪而过的根因不是 git 本身，是它拉起的辅助进程：
+            // 走加速中转时对方偶尔回 401/407，git 会去问凭据（GCM / askpass），
+            // 那类程序会自己开控制台，父进程设了 CreateNoWindow 也拦不住。
+            // 这里一次性关掉所有交互入口：不弹终端、不弹凭据管理器、不等人输入。
+            startInfo.Environment["GIT_TERMINAL_PROMPT"] = "0";
+            startInfo.Environment["GIT_ASKPASS"] = string.Empty;
+            startInfo.Environment["SSH_ASKPASS"] = string.Empty;
+            startInfo.Environment["GCM_INTERACTIVE"] = "Never";
+            startInfo.Environment["GIT_OPTIONAL_LOCKS"] = "0";
+
+            // 凭据助手一律禁用（启动器拉的都是公开仓库，用不上；留着只会在 401 时弹窗）
+            startInfo.ArgumentList.Add("-c");
+            startInfo.ArgumentList.Add("credential.helper=");
+            startInfo.ArgumentList.Add("-c");
+            startInfo.ArgumentList.Add("core.askPass=");
 
             // 内置 MinGit 的辅助程序在相邻目录（cmd\、mingw64\bin\），缺了 PATH 会找不到
             if (Path.GetDirectoryName(git) is { Length: > 0 } gitDir)
@@ -186,6 +203,9 @@ namespace AstraBrew_Launcher.Services
             // 酒馆专属 git 配置（insteadOf）。测速分支会在后面把它覆盖成空配置，
             // 那个覆盖必须发生在这里之后，否则「直连测速」会被 insteadOf 改写成加速地址。
             TavernGitConfig.Apply(startInfo);
+
+            // 窗口策略统一走设置里的「调用命令行时显示窗口」
+            ShellRunner.ApplyWindow(startInfo);
 
             return startInfo;
         }

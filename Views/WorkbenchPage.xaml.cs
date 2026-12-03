@@ -899,7 +899,8 @@ namespace AstraBrew_Launcher.Views
         /// <summary>从 worlds 目录里挑一本真实世界书，把条目整套拷进角色卡。</summary>
         private async Task PickWorldBookAsync()
         {
-            IReadOnlyList<LibraryWorldBook> worlds = await Task.Run(TavernLibrary.LoadWorldBooks);
+            // 显式 lambda：LoadWorldBooks 现在带可选 CancellationToken，方法组不再能直接转 Action
+            IReadOnlyList<LibraryWorldBook> worlds = await Task.Run(() => TavernLibrary.LoadWorldBooks());
 
             if (worlds.Count == 0)
             {

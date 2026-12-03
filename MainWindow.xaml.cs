@@ -308,6 +308,39 @@ namespace AstraBrew_Launcher
         private void Onboarding_Finished(object? sender, OnboardingResult result)
         {
             Onboarding.Visibility = Visibility.Collapsed;
+
+            // 引导里可能刚装完 Git / Node / 酒馆，而仪表盘在引导开始前就加载好了。
+            // 不主动重探一遍，它会一直停在「环境未就绪 / 没装酒馆」的旧结论上，
+            // 用户回到主界面只会以为引导白做了。
+            _ = RefreshAfterOnboardingAsync();
+        }
+
+        /// <summary>引导结束（完成 / 跳过都算）后，把环境、实例、指标按当前磁盘重算一遍。</summary>
+        private async Task RefreshAfterOnboardingAsync()
+        {
+            try
+            {
+                // 本地项先按磁盘立刻算（不阻塞），运行环境那几项要起子进程，异步补
+                AppReadiness.RefreshLocal();
+                await AppReadiness.RefreshAsync(force: true);
+
+                // 实例表重读：引导里刚启用过的话，这也会顺带刷新标题栏那枚实例徽章
+                TavernInstances.ReloadBuiltin();
+
+                if (ContentFrame.Content is DashboardPage dashboard)
+                {
+                    await dashboard.RefreshAfterSetupAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                // 补刷失败不该弹窗：页面上的占位会自己显示「未检测」
+                RuntimeLog.Info($"onb.refresh fail={ex.GetType().Name} msg={ex.Message}");
+            }
+            finally
+            {
+                UpdatePrerequisites();
+            }
         }
 
         /// <summary>

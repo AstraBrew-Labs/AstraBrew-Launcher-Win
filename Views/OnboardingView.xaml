@@ -177,9 +177,23 @@
                                 <Button
                                     x:Name="NextButton"
                                     Click="Next_Click"
-                                    controls:Loc.Content="Setup.Action.Next"
                                     IsEnabled="False"
-                                    Style="{StaticResource AccentActionButtonStyle}" />
+                                    Style="{StaticResource AccentActionButtonStyle}">
+                                    <!--
+                                        文字由 UpdateFooter 写：这一步在跑长任务（装环境、测速、建配置）时
+                                        会换成「处理中…」并转圈，光把按钮变灰用户会以为点了没反应。
+                                    -->
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <ProgressRing
+                                            x:Name="FooterRing"
+                                            Width="14"
+                                            Height="14"
+                                            VerticalAlignment="Center"
+                                            IsActive="False"
+                                            Visibility="Collapsed" />
+                                        <TextBlock x:Name="FooterText" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                         </Grid>
                     </Grid>

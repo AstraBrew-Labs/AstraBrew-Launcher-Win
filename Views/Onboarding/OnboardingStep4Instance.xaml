@@ -137,9 +137,32 @@
                     Style="{StaticResource AccentActionButtonStyle}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon FontSize="12" Glyph="&#xE896;" />
-                        <TextBlock controls:Loc.Text="Setup.S4.Builtin.Download" />
+                        <TextBlock x:Name="InstallBuiltinText" controls:Loc.Text="Setup.S4.Builtin.Download" />
                     </StackPanel>
                 </Button>
+
+                <!--
+                    已启用：装完会自动切到内置实例，这颗按钮就没有再做一次的必要了。
+                    以前它还是「使用」、还能点，用户会怀疑到底启没启用。
+                -->
+                <Border
+                    x:Name="BuiltinEnabledBadge"
+                    Padding="12,7"
+                    VerticalAlignment="Center"
+                    Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}"
+                    CornerRadius="6"
+                    Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon
+                            FontSize="12"
+                            Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                            Glyph="&#xE73E;" />
+                        <TextBlock
+                            FontSize="12.5"
+                            Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                            controls:Loc.Text="Setup.S4.Builtin.Enabled" />
+                    </StackPanel>
+                </Border>
 
                 <Button
                     x:Name="InstallDepsButton"

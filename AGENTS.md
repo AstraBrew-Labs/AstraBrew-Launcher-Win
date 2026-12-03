@@ -159,6 +159,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\package.ps1 -Configura
 | `AstraBrewLauncher-<版本>-win-<架构>-setup.exe` | MSI 外面那层 Burn 引导程序，双击装、带进度与许可页 |
 | `SHA256SUMS.txt` / `build-info.json` | 校验与元数据，更新源直接读 `build-info.json` |
 
+**打包成功 = 退出码 0**：脚本末尾有显式 `exit 0`。别删它——脚本里最后一次原生命令是 `robocopy`，
+它「成功复制了文件」也返回 1，不归零的话调用方（CI、手动）会把一次成功的打包判成失败。
+前面所有出错路径都是 `throw`（`$ErrorActionPreference='Stop'`），走不到末尾，所以不会掩盖真错误。
+
 - 打包用的 WiX 是**仓库里的本地工具**（`dotnet tool`，见 `.config/dotnet-tools.json`），
   版本锁在 **5.0.2**。**不要升到 7.x**：v7 起要先接受 OSMF 收费条款（WIX7015），
   而 5.x 仍然免费（MS-RL）。`setup.exe` 需要的 Burn 扩展由脚本自己补：
@@ -1051,6 +1055,18 @@ ToolTip 里写清楚去哪装。`PrimaryAction_Click` 里再兜一层同样的�
   有同一个标签 → 界面显示「镜像可用」并走镜像，没有 → 显示「直连安装」并退回 GitHub。
   选的是 `Github` 通道时不显示「镜像可用」，只有「直连安装」。
   不走「按版本逐个探测」——二三十个版本就是二三十次往返。
+- **安装前必清暂存目录**：`.sillytavern-staging` 若上次被强杀/崩溃留下，`git clone` 到非空目录
+  会直接失败（`destination path already exists`），而这条失败会被当成「安装失败」一直重复——
+  用户看到的就是「装过一次崩了，之后再也装不上」。`RunAsync` 在 `Directory.CreateDirectory`
+  之后先 `DeleteTree(StagingRoot)`；有 `IsRunning` 闸门，不会误删正在用的那份。
+- **实例变化必须回 UI 线程广播**：`TavernInstances.Changed` 的订阅者（仪表盘 / 版本页 / 扩展页 /
+  资源页）收到后**直接改控件**，所以广播统一走 `TavernInstances.RaiseChanged()`，
+  它用 `App.MainWindow.DispatcherQueue` 封送。**不要再直接 `Changed?.Invoke()`**——
+  `InstallBuiltinAsync` 的收尾一旦落在后台线程，订阅方第一句 `TextBlock.Text = …` 就抛
+  `COMException`（RPC_E_WRONG_THREAD），从 `async void` 的按钮处理器冒出去，进程当场消失。
+  实测：后台线程调 `ReloadBuiltin()` → `probe.thread fail=COMException`；封送后 `probe.thread ok`。
+  同理，`OnboardingInstances.InstallBuiltinAsync` / `InstallBuiltinDependenciesAsync` 收尾**
+  不要 `ConfigureAwait(false)`**：那两步改全局状态并广播，本就该在调用方线程。
 - **换版不先删旧版**：旧目录先改名到 `.sillytavern-old`，新代码就位后才删它；
   落位失败会把旧目录原样挪回。**删目录必须走 `DeleteTree`**：Git 把 `.git/objects/pack`
   设成只读，直接 `Directory.Delete(recursive:true)` 会中途抛 `UnauthorizedAccessException`，
@@ -1474,6 +1490,73 @@ Primary=覆盖 / Secondary=合并 / Close=取消），两者都只写全局那�
   当协议名，进程立刻以退出码 1 退出（`ERR_UNSUPPORTED_ESM_URL_SCHEME`，旧版本让用户卡在这）。
   启动前把裸路径改写成 `file://` URL 并记一行日志；真报出这个错时补一句成因说明，
   别让人以为是酒馆代码坏了。
+
+## 调用命令行（终端选择 / 窗口策略）
+
+启动器**绝大多数命令直接起 exe**（git、node、pm2），只有少数场合需要起 shell 跑脚本。
+凡是需要 shell 的地方，一律走 `Services/ShellRunner.cs`，不要在别处 `new ProcessStartInfo("…sh")`。
+
+### 两条硬规则
+
+1. **每个命令准备两份脚本**：`ShellRunner.Script(pwshScript, cmdScript)` 要求同时给
+   PowerShell 版与 cmd 版。**不存在「一份脚本两种 shell 通用」**——`Get-ChildItem` / `dir`、
+   `Remove-Item -Recurse` / `rmdir /s`、引号与转义规则全不一样，凑一份的结果是总有一边炸。
+2. **cmd 是兜底，不是选项**：设置里选 PowerShell 但本机跑不了时，自动降级到 cmd 并记日志，
+   绝不让用户对着「命令无法执行」发呆。
+
+### shell 是怎么选出来的
+
+三档分开选，设置页用**带图标与说明的富下拉**（真实软件图标 + 名称 + 版本/安装状态），
+不写「PowerShell 自动挑」这种含糊选项。
+
+图标**不用字体字形、也不预生成图片**：`TerminalOption.IconSource` 由
+`ShellFile` / `StorageFile.GetThumbnailAsync` 按 exe 路径向系统要，拿到的是资源管理器、
+快捷方式「更改图标」看到的同一份资源——换了新版本终端，图标自动跟着变。
+取图是异步的（不挡打开设置），拿到后回 UI 线程赋值；取不到就退回字形兜底，不留空位。
+**别再往仓库里塞提取好的 png/ico**：一旦预生成，终端升级后界面就还是旧图标。
+
+| 设置 `Terminal` | 实际顺序 |
+|---|---|
+| `Pwsh`（装了 7 时的默认） | `pwsh.exe`（7+，含 Program Files 固定位置）→ 5.1 → `cmd.exe` |
+| `WindowsPowerShell` | `System32\WindowsPowerShell\v1.0\powershell.exe`（5.1）→ pwsh → `cmd.exe` |
+| `Cmd` | `%ComSpec%` 或 `System32\cmd.exe`，不再自作主张换成 PowerShell |
+
+- **默认值按可用性定**（`LauncherSettings.DefaultTerminal`）：装了 7 就选 7，没有就用自带的 5.1，
+  再没有才 cmd。用户显式选过就尊重选择，不再自动改。
+- 下拉里**不可用的那档也列出来**并标注「本机未安装」：用户能看清为什么当前是另一档；
+  选中后行说明会写「所选不可用，已改用 X」。
+- **Win10 兼容不是可选项**：Win10 默认没有 pwsh 7，只有 5.1。脚本本身也不要只用 7 的语法
+  （`??`、三元 `a ? b : c`、`-Parallel`、`Get-Content -AsByteStream` 这些在 5.1 上不存在）。
+- 解析结果启动时打一行 `shell.host=…`：设置改了没生效，先看这行。
+- `ShellRunner.PowerShellFile(.ps1)` 只用于「必须用 PowerShell 跑」的脚本（如覆盖安装）：
+  pwsh → 5.1 → **没有就明确抛错**（cmd 跑不了 .ps1，硬跑只会给一句看不懂的报错）。
+
+### 窗口策略（默认全隐藏）
+
+`ShellRunner.ApplyWindow(startInfo)` 是唯一的窗口开关，受设置 `[dev] show_command_windows`
+（设置 → 开发调试 → 调用命令行时显示窗口，**默认关**）控制：
+
+- 关：`CreateNoWindow=true` + `WindowStyle=Hidden`，用户看不到任何黑框。
+- 开：`CreateNoWindow=false` + `WindowStyle=Normal`，每条命令弹出窗口，用来排查
+  「命令到底跑没跑、卡在哪一步」。
+
+**新增任何子进程都要调它**（`Process.Start` 之前）。已接入：`GitCommand.CreateBase`、
+`TavernMirrors`、`TavernGitConfig`、`RuntimeProbe`、`Pm2Service`、`Pm2Installer`、
+`NetworkProbe`、`PortProbe`、`LauncherUpdateService`。
+
+另：git 进程还要额外禁用交互式凭据（`GitCommand.CreateBase` 已统一做）——
+`-c credential.helper=`、`GIT_TERMINAL_PROMPT=0`、`GIT_ASKPASS=""`、`GCM_INTERACTIVE=Never`。
+不这么做时，加速中转偶发的 401 会让 git 去拉起凭据管理器，那类进程**会自己开控制台**，
+父进程设了 `CreateNoWindow` 也拦不住，表现就是「命令行窗口一闪而过」。
+
+### 设置项
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `[console] terminal` | 按可用性（`pwsh` / `winps` / `cmd`） | 三档：pwsh 7 / 系统自带 5.1 / cmd |
+| `[dev] show_command_windows` | `false` | 排错开关，打开后所有外部命令可见 |
+
+两项都在「设置 → 恢复默认」范围内（`LauncherSettings.ResetCore`），新增时别忘了加。
 
 ## 桌面模式（内嵌 WebView2）
 
@@ -1920,6 +2003,14 @@ Primary=覆盖 / Secondary=合并 / Close=取消），两者都只写全局那�
     以前「镜像更快」顺手把加速关了，用户刚为 Raw 打开的加速转头就被关掉，
     到第 3 步装工具时又连不上 GitHub（实际踩到过）。
 - 应用被强关时会留下没删干净的克隆目录：`TempDir.ClearStale("mirror-test", 2 小时)` 在每轮开测前收一次。
+- **单条失败不上原文，重试一次**：`CloneOnce` 返回 `Probe(结果, 失败类型, 原始输出)`，
+  `Settle` 只把原始输出写 `RuntimeLog`（`bm.fail` / `bm.retry`），界面上只给一句话：
+  `Bm.Err.Broken`（数据不完整）/ `Bm.Err.Unreachable`（连不上）/ `Bm.Err.Clone`（拉取失败）。
+  以前直接把 stderr 最后一行返回，界面上出现过 `fetch-pack: invalid index-pack output`
+  ——用户以为启动器坏了。**超时与取消不重试**（超时是这条线真的慢，再挂 90 秒没意义）；
+  重试那次常常失败得更早、连原因都吐不出来（`detail` 只剩 `exit code 128`），
+  这时沿用第一次的分类，别把「连不上」降级成「拉取失败」。
+  单条没测通**不是错误**，界面用警告色（`SystemFillColorCautionBrush`）而不是红色。
 - **单位是秒**：`MirrorBenchmark.DescribeElapsed` 把毫秒折成「13.8 秒」；界面不要再出现 `ms`。
   克隆耗时也**不写** `GithubTestResult`（那是 HTTP 延迟，混进去会让设置页显示「最佳 13800 ms」）。
 - **必须隔离 `GIT_CONFIG_GLOBAL`（指向空文件）**：加速开关会往 `~/.gitconfig` 写 `insteadOf`，

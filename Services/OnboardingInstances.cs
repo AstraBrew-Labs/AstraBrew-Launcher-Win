@@ -82,6 +82,27 @@ namespace AstraBrew_Launcher.Services
 
             IReadOnlyList<SourceTarget> targets = TavernSource.InstallTargets(channel, mirrorUsable);
 
+            // 发布接口拿不到列表（限流 / 被拦 / 只是超时）时，改问 git 要最新标签。
+            // 这条路和「下载」是同一条链路：能下载就一定能拿到版本号，
+            // 不会再出现「自动获取失败、点一下下载却装上了最新版」的错位。
+            if (latest is null)
+            {
+                string? tag = await TavernTagProbe.TryLatestAsync(targets, token).ConfigureAwait(false);
+
+                if (tag is not null)
+                {
+                    revision = tag;
+
+                    return new BuiltinSetupPlan(
+                        revision,
+                        LauncherSettings.ChannelName(channel),
+                        mirrorUsable,
+                        TavernSource.InstallTargets(channel, mirrorUsable),
+                        L.F("Onb.TagFallback", tag),
+                        null);
+                }
+            }
+
             string note = mirrorUsable
                 ? L.F("Onb.MirrorReady", LauncherSettings.ChannelName(channel), revision)
                 : channel == DownloadChannel.Github
@@ -105,9 +126,11 @@ namespace AstraBrew_Launcher.Services
             IProgress<TavernInstallProgress>? progress,
             CancellationToken token)
         {
+            // 收尾必须回到调用方的线程（UI）：下面两步改的是全局状态、并会广播「实例变了」，
+            // 广播的订阅者直接改控件。这里若用 ConfigureAwait(false)，收尾就落在后台线程，
+            // 订阅方第一句 TextBlock.Text = … 抛 COMException，从 async void 冒出去就是进程崩溃。
             TavernInstallResult result = await TavernInstaller
-                .InstallAsync(plan.Revision, plan.Targets, progress, token)
-                .ConfigureAwait(false);
+                .InstallAsync(plan.Revision, plan.Targets, progress, token);
 
             // 版本必须以磁盘为准：安装器写完目录，实例表还不知道
             TavernInstances.ReloadBuiltin();
@@ -125,9 +148,9 @@ namespace AstraBrew_Launcher.Services
             IProgress<TavernInstallProgress>? progress,
             CancellationToken token)
         {
+            // 同 InstallBuiltinAsync：收尾回调用方线程，别在后台线程广播实例变化
             TavernInstallResult result = await TavernInstaller
-                .InstallDependenciesAsync(progress, token)
-                .ConfigureAwait(false);
+                .InstallDependenciesAsync(progress, token);
 
             TavernInstances.ReloadBuiltin();
 

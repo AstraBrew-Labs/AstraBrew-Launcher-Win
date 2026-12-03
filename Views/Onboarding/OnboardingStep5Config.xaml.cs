@@ -80,8 +80,10 @@ namespace AstraBrew_Launcher.Views.Onboarding
             StateTitle.Text = string.Empty;
             StateBody.Text = string.Empty;
             PathText.Text = string.Empty;
-            PathText.Visibility = Visibility.Collapsed;
+            PathCard.Visibility = Visibility.Collapsed;
             NoteText.Text = string.Empty;
+            BusyCard.Visibility = Visibility.Collapsed;
+            BusyRing.IsActive = false;
 
             Raise();
         }
@@ -97,6 +99,7 @@ namespace AstraBrew_Launcher.Views.Onboarding
 
             if (_hasConfig)
             {
+                StateIconTile.Background = ThumbnailCache.Tint("#16A34A", 0x1F);
                 StateIcon.Glyph = "\uE73E"; // CheckMark
                 StateIcon.Foreground = SuccessBrush;
                 StateTitle.Text = L.Get("Setup.S5.Found.Title");
@@ -105,21 +108,37 @@ namespace AstraBrew_Launcher.Views.Onboarding
                 StateBody.Text = L.F("Setup.S5.Found.Body", port);
 
                 PathText.Text = GlobalTavernConfig.GlobalPath;
-                PathText.Visibility = Visibility.Visible;
+                PathCard.Visibility = Visibility.Visible;
                 NoteText.Text = L.Get("Setup.S5.Note.Found");
+                NoteIcon.Glyph = "\uE946";
             }
             else
             {
+                StateIconTile.Background = ThumbnailCache.Tint("#F59E0B", 0x1F);
                 StateIcon.Glyph = "\uE9D9"; // Document
                 StateIcon.Foreground = PendingBrush;
                 StateTitle.Text = L.Get("Setup.S5.Missing.Title");
                 StateBody.Text = L.Get("Setup.S5.Missing.Body");
 
-                PathText.Visibility = Visibility.Collapsed;
+                PathCard.Visibility = Visibility.Collapsed;
                 NoteText.Text = L.Get("Setup.S5.Note.Missing");
+                NoteIcon.Glyph = "\uE946";
             }
 
+            UpdateBusyCard();
             Raise();
+        }
+
+        /// <summary>创建过程中的进度块：只在真正下载时出现，成功后由 Refresh 收起。</summary>
+        private void UpdateBusyCard()
+        {
+            BusyCard.Visibility = _busy ? Visibility.Visible : Visibility.Collapsed;
+            BusyRing.IsActive = _busy;
+
+            if (_busy)
+            {
+                BusyText.Text = L.Get("Setup.S5.Creating");
+            }
         }
 
         private async Task CreateAsync()
@@ -130,6 +149,9 @@ namespace AstraBrew_Launcher.Views.Onboarding
             }
 
             _busy = true;
+
+            // 先亮起进度再看结果：下载配置通常一到三秒，没有反馈的话用户会以为没点上
+            UpdateBusyCard();
             Raise();
 
             CancellationToken token = _cts?.Token ?? CancellationToken.None;
@@ -168,6 +190,7 @@ namespace AstraBrew_Launcher.Views.Onboarding
             finally
             {
                 _busy = false;
+                UpdateBusyCard();
                 Raise();
             }
         }

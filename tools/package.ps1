@@ -229,3 +229,7 @@ foreach ($file in (Get-ChildItem $outDir -File | Sort-Object Name)) {
 }
 Write-Host ""
 Write-Host "输出目录：$outDir" -ForegroundColor Green
+
+# 显式归零：脚本里最后一次原生命令若是 robocopy，成功也会留下退出码 1（"复制了文件"），
+# 调用方（CI / 手动）会把一次成功的打包当成失败。
+exit 0

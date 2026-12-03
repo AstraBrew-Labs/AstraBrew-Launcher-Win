@@ -168,6 +168,33 @@ namespace AstraBrew_Launcher.Services
         /// <summary>清单或当前选择发生变化。</summary>
         public static event EventHandler? Changed;
 
+        /// <summary>
+        /// 广播「清单/当前实例变了」，**保证订阅者在 UI 线程收到**。
+        ///
+        /// 订阅方（仪表盘、版本页、扩展页、资源页）收到之后直接改控件。安装完成时
+        /// <c>InstallBuiltinAsync</c> 是在后台线程收尾的，如果这里直接 Invoke，
+        /// 订阅方的第一句 <c>TextBlock.Text = …</c> 就会抛
+        /// <c>COMException</c>（RPC_E_WRONG_THREAD）；那个异常从 <c>async void</c>
+        /// 的按钮处理器冒出去，进程当场消失——这正是「装完就崩」的成因。
+        ///
+        /// 封送放在这里而不是让四个订阅方各写一遍：新增订阅者时不会再踩同一个坑。
+        /// </summary>
+        private static void RaiseChanged()
+        {
+            var dispatcher = App.MainWindow?.DispatcherQueue;
+
+            // 启动早期还没有窗口、也就没有订阅者，直接发
+            if (dispatcher is null || dispatcher.HasThreadAccess)
+            {
+                Changed?.Invoke(null, EventArgs.Empty);
+                return;
+            }
+
+            // 应用正在退出时队列可能已关闭，TryEnqueue 返回 false 也无所谓：
+            // 没人会再关心这次变化了
+            dispatcher.TryEnqueue(() => Changed?.Invoke(null, EventArgs.Empty));
+        }
+
         private static readonly TavernInstance BuiltinInstance = new(
             TavernInstanceKind.Builtin,
             DetectInstalledVersion() ?? DefaultVersion,
@@ -269,7 +296,7 @@ namespace AstraBrew_Launcher.Services
                 BuiltinInstance.Size = SizeOf(current.Version);
             }
 
-            Changed?.Invoke(null, EventArgs.Empty);
+            RaiseChanged();
         }
 
         /// <summary>本地实例，顺序即列表顺序。</summary>
@@ -343,7 +370,7 @@ namespace AstraBrew_Launcher.Services
 
             SaveLocal();
             added = instance;
-            Changed?.Invoke(null, EventArgs.Empty);
+            RaiseChanged();
 
             return LocalAddStatus.Added;
         }
@@ -364,7 +391,7 @@ namespace AstraBrew_Launcher.Services
             }
 
             SaveLocal();
-            Changed?.Invoke(null, EventArgs.Empty);
+            RaiseChanged();
         }
 
         /// <summary>
@@ -388,7 +415,7 @@ namespace AstraBrew_Launcher.Services
 
             instance.Version = version;
             instance.DepsReady = DetectDeps(instance.Path);
-            Changed?.Invoke(null, EventArgs.Empty);
+            RaiseChanged();
         }
 
         /// <summary>切换实例后确认「当前」是否还指向一个真实存在的目录；不存在就回落到内置实例。</summary>
@@ -420,7 +447,7 @@ namespace AstraBrew_Launcher.Services
             }
 
             SaveLocal();
-            Changed?.Invoke(null, EventArgs.Empty);
+            RaiseChanged();
         }
 
         /// <summary>路径是否落在内置实例目录里（含它的子目录）。</summary>
@@ -467,7 +494,7 @@ namespace AstraBrew_Launcher.Services
 
             if (changed)
             {
-                Changed?.Invoke(null, EventArgs.Empty);
+                RaiseChanged();
             }
         }
 
@@ -497,7 +524,7 @@ namespace AstraBrew_Launcher.Services
             }
 
             _current = instance;
-            Changed?.Invoke(null, EventArgs.Empty);
+            RaiseChanged();
         }
 
         /// <summary>
@@ -519,7 +546,7 @@ namespace AstraBrew_Launcher.Services
             }
 
             BuiltinInstance.Size = BuiltinInstalled ? SizeOf(BuiltinInstance.Version) : "—";
-            Changed?.Invoke(null, EventArgs.Empty);
+            RaiseChanged();
         }
 
         /// <summary>
@@ -538,7 +565,7 @@ namespace AstraBrew_Launcher.Services
             }
 
             instance.DepsReady = ready;
-            Changed?.Invoke(null, EventArgs.Empty);
+            RaiseChanged();
         }
 
         // ==================== 内部 ====================

@@ -8,45 +8,116 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <StackPanel Spacing="12">
+    <StackPanel Spacing="10">
         <!--
-            状态卡：只有「有 / 没有」两种结论，用图标 + 一句话说清楚。
-            路径单独一行且可选中等宽字体——引导里唯一需要用户「确认是不是这个文件」的地方。
+            状态卡：图标座 + 标题 + 一句话。图标座给状态一个视觉锚点，
+            标题单独一行、说明折行，比原来「小图标 + 标题」挤在一行上更好扫。
         -->
-        <Border Style="{StaticResource SectionCardStyle}">
-            <StackPanel Spacing="8">
-                <StackPanel Orientation="Horizontal" Spacing="10">
+        <Border Padding="16" Style="{StaticResource SectionCardStyle}">
+            <Grid ColumnSpacing="14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Border
+                    x:Name="StateIconTile"
+                    Width="44"
+                    Height="44"
+                    VerticalAlignment="Top"
+                    CornerRadius="10">
                     <FontIcon
                         x:Name="StateIcon"
-                        VerticalAlignment="Center"
-                        FontSize="17"
+                        FontSize="20"
                         Glyph="&#xE9D9;" />
+                </Border>
+
+                <StackPanel Grid.Column="1" Spacing="5">
                     <TextBlock
                         x:Name="StateTitle"
-                        VerticalAlignment="Center"
-                        FontSize="13.5"
-                        FontWeight="SemiBold" />
+                        FontSize="14"
+                        FontWeight="SemiBold"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        x:Name="StateBody"
+                        FontSize="12.5"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap" />
                 </StackPanel>
+            </Grid>
+        </Border>
 
+        <!--
+            配置文件位置：等宽字体、可选中复制。
+            只在「已存在」时出现——没有文件时给个路径只会让人以为是我们没找到。
+        -->
+        <Border
+            x:Name="PathCard"
+            Padding="14,12"
+            Style="{StaticResource SectionCardStyle}"
+            Visibility="Collapsed">
+            <StackPanel Spacing="6">
                 <TextBlock
-                    x:Name="StateBody"
-                    Style="{StaticResource FieldHintTextStyle}"
-                    TextWrapping="Wrap" />
-
+                    FontSize="11"
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    controls:Loc.Text="Setup.S5.Path.Label" />
                 <TextBlock
                     x:Name="PathText"
                     FontFamily="Consolas"
-                    FontSize="11"
-                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    FontSize="11.5"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     IsTextSelectionEnabled="True"
-                    TextWrapping="Wrap"
-                    Visibility="Collapsed" />
+                    TextWrapping="Wrap" />
             </StackPanel>
         </Border>
 
-        <TextBlock
-            x:Name="NoteText"
-            Style="{StaticResource FieldHintTextStyle}"
-            TextWrapping="Wrap" />
+        <!--
+            创建中的进度：创建配置是一次网络请求，没有反馈的话用户会再点一次。
+            页脚按钮同时会变成「处理中…」并转圈，这里再补一条，说明正在做什么。
+        -->
+        <Border
+            x:Name="BusyCard"
+            Padding="14,12"
+            Style="{StaticResource SectionCardStyle}"
+            Visibility="Collapsed">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <ProgressRing
+                    x:Name="BusyRing"
+                    Width="16"
+                    Height="16"
+                    VerticalAlignment="Center"
+                    IsActive="False" />
+                <TextBlock
+                    x:Name="BusyText"
+                    VerticalAlignment="Center"
+                    FontSize="12.5"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <!-- 底部提示：一个图标 + 一句，别再让它看起来像正文的一部分 -->
+        <Grid
+            x:Name="NoteRow"
+            Margin="2,2,2,0"
+            ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <FontIcon
+                x:Name="NoteIcon"
+                VerticalAlignment="Top"
+                FontSize="12"
+                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                Glyph="&#xE946;" />
+
+            <TextBlock
+                x:Name="NoteText"
+                Grid.Column="1"
+                Style="{StaticResource FieldHintTextStyle}"
+                TextWrapping="Wrap" />
+        </Grid>
     </StackPanel>
 </UserControl>
