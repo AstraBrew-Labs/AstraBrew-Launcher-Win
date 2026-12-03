@@ -4,3 +4,4 @@
 2026-11-10 15:18:26.186 pill_check.py[36] <module> -> Find Control Timeout(6s): {Name: '开始测试', ControlType: TextControl}
 2026-11-11 00:05:30.613 about_check.py[5] <module> -> Find Control Timeout(6s): {Name: 'AstraBrew Launcher', ControlType: WindowControl}
 2026-11-11 00:10:55.784 about_check.py[5] <module> -> Find Control Timeout(6s): {Name: 'AstraBrew Launcher', ControlType: WindowControl}
+2026-12-03 17:29:12.525 <string>[15] walk -> Find Control Timeout(10s): {ClassName: 'WinUIDesktopWin32WindowClass', ControlType: WindowControl}
