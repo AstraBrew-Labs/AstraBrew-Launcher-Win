@@ -13,6 +13,10 @@ namespace AstraBrewSetup;
 ///   /D=&lt;路径&gt;        指定安装目录
 ///   /uninstall /x    交互式卸载
 ///   /purge           卸载并删除配置与缓存（不弹询问，给批量部署用）
+///
+/// 安装（含向导与静默）一律**先卸载旧版本再安装新版本**，用户数据保留：
+/// MSI 的 ProductVersion 只取前三段，同版本不算升级、文件不会被覆盖，
+/// 直接覆盖安装会留下「装成功、其实还是旧文件」的结果。
 /// </summary>
 internal static class Program
 {
@@ -88,10 +92,19 @@ internal static class Program
             return code;
         }
 
-        string target = directory ?? DefaultDirectory(allUsers);
+        string? installed = MsiEngine.ReadInstallLocation();
+
+        // 没显式给目录时沿用**已经装的位置**：自动更新只传 /S，装到默认目录等于把新版本放到别处，
+        // 更新器再去拉原路径，拉起来的还是旧版本。
+        string target = directory ?? (installed is { Length: > 0 } ? installed : DefaultDirectory(allUsers));
+
+        // 作用域同理：装在 Program Files / ProgramData 的原来就是「为所有人安装」，别悄悄降成当前用户。
+        bool machine = allUsers || (directory is null && MsiEngine.IsMachinePath(target));
+
         Directory.CreateDirectory(target);
 
-        return MsiEngine.Install(msiPath, target, allUsers, state, Zh);
+        // 先卸载旧版本再装（用户数据保留）：同版本的 MSI 不算升级，文件不会被覆盖。
+        return MsiEngine.Reinstall(msiPath, target, machine, state, Zh);
     }
 
     private static string DefaultDirectory(bool allUsers) => allUsers

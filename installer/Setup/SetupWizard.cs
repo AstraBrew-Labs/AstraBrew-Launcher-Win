@@ -861,7 +861,8 @@ internal sealed class SetupWizard : Form
 
         try
         {
-            code = await Task.Run(() => MsiEngine.Install(_msiPath, dir, machine, _progress, Zh));
+            // 先卸载旧版本再装（用户数据保留）：同版本 MSI 不算升级，文件不会被覆盖
+            code = await Task.Run(() => MsiEngine.Reinstall(_msiPath, dir, machine, _progress, Zh));
         }
         catch (Exception ex)
         {

@@ -16,6 +16,8 @@ internal sealed class Text
         WaitingExit = "正在等待启动器退出…",
         Preparing = "正在准备更新…",
         Swap = "正在替换程序文件…",
+        Uninstall = "正在卸载旧版本（保留你的数据）…",
+        Reinstall = "正在卸载旧版本并安装新版本（保留你的数据）…",
         Install = "正在安装新版本，可能需要 1–3 分钟…",
         Launch = "正在启动新版本…",
         WaitWindow = "正在等待新版本就绪…",
@@ -31,6 +33,9 @@ internal sealed class Text
         ErrBusy = "无法替换程序文件：目录被占用。请关闭资源管理器窗口，或暂时停用杀毒软件后重试。",
         ErrRolledBack = "替换失败，已回滚到原版本",
         ErrInstall = "安装失败（退出码 {0}）",
+        ErrUninstall = "卸载旧版本失败（退出码 {0}），程序仍是旧版本",
+        ErrInstallRemoved = "新版本安装失败（退出码 {0}），旧版本已卸载。请手动运行下载好的安装包重新安装。",
+        ErrStillOld = "安装已结束，但检测到的仍是旧版本，更新没有生效。请手动运行下载好的安装包完成更新。",
         ErrUac = "已取消管理员授权，程序仍是旧版本",
         ErrLaunch = "新版本没能启动。可以退回更新前的版本，或手动打开启动器。",
         ErrTimeout = "启动器没有在预期时间内退出",
@@ -46,6 +51,8 @@ internal sealed class Text
         WaitingExit = "Waiting for the launcher to close…",
         Preparing = "Preparing the update…",
         Swap = "Replacing program files…",
+        Uninstall = "Removing the previous version (your data is kept)…",
+        Reinstall = "Removing the previous version and installing the new one (your data is kept)…",
         Install = "Installing the new version, this may take 1–3 minutes…",
         Launch = "Starting the new version…",
         WaitWindow = "Waiting for the new version…",
@@ -61,6 +68,9 @@ internal sealed class Text
         ErrBusy = "Can't replace the program files: the folder is in use. Close Explorer windows or pause your antivirus, then try again.",
         ErrRolledBack = "Replacement failed; rolled back to the previous version",
         ErrInstall = "Installation failed (exit code {0})",
+        ErrUninstall = "Could not remove the previous version (exit code {0}); you're still on the old version",
+        ErrInstallRemoved = "The new version failed to install (exit code {0}) and the previous version was removed. Please run the downloaded installer manually.",
+        ErrStillOld = "The install finished but the old version is still there, so the update did not take effect. Please run the downloaded installer manually.",
         ErrUac = "Administrator permission was cancelled; you're still on the old version",
         ErrLaunch = "The new version didn't start. Go back to the previous version, or open the launcher manually.",
         ErrTimeout = "The launcher didn't exit in time",
@@ -79,6 +89,10 @@ internal sealed class Text
     public required string Preparing { get; init; }
 
     public required string Swap { get; init; }
+
+    public required string Uninstall { get; init; }
+
+    public required string Reinstall { get; init; }
 
     public required string Install { get; init; }
 
@@ -109,6 +123,12 @@ internal sealed class Text
     public required string ErrRolledBack { get; init; }
 
     public required string ErrInstall { get; init; }
+
+    public required string ErrUninstall { get; init; }
+
+    public required string ErrInstallRemoved { get; init; }
+
+    public required string ErrStillOld { get; init; }
 
     public required string ErrUac { get; init; }
 

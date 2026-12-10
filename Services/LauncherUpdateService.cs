@@ -559,7 +559,13 @@ namespace AstraBrew_Launcher.Services
 
                 string exe = ExePath;
                 string targetDir = (Path.GetDirectoryName(exe) ?? AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar);
-                bool installerMode = IsMsiLayout && packagePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+
+                // 安装版一律走「卸载旧版本 → 安装新版本」那条路（setup.exe 或 msi 都算）。
+                // 以前只有 .exe 才算安装模式，落到 .msi 的安装版会被当便携版去改名目录，
+                // 结果是「应用和功能」里还挂着旧记录、文件却已经不在原处。
+                bool installerMode = IsMsiLayout
+                    && (packagePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                        || packagePath.EndsWith(".msi", StringComparison.OrdinalIgnoreCase));
 
                 // 有独立的更新器就走它：只有它能在那段「启动器已退出、文件正在被换」的空窗里
                 // 显示进度窗口，也只有它会在新版窗口出来后自己关掉。
@@ -826,7 +832,16 @@ namespace AstraBrew_Launcher.Services
             return path;
         }
 
-        /// <summary>安装版升级用的脚本：等退出 → 静默跑安装包 → 拉起新版本。</summary>
+        /// <summary>
+        /// 安装版升级用的脚本（没有更新器时的兜底链路）：
+        /// 等退出 → **卸载旧版本（保留用户数据）** → 按原目录与原作用域安装新版本 → 核对版本号 → 拉起。
+        ///
+        /// 为什么不能「直接跑一遍安装包」：
+        /// · MSI 的 ProductVersion 只取前三段，<c>0.3.0-Beta.4</c> 与 <c>0.3.0-Beta.5</c> 都是 <c>0.3.0</c>，
+        ///   同版本不算升级，同版本文件也不会被覆盖——安装返回 0，程序却还是旧的；
+        /// · 只传静默开关时新版本会装到默认的当前用户目录，装在 Program Files 或自定义目录的用户
+        ///   拿到的还是原路径上的旧文件。
+        /// </summary>
         private static string WriteInstallerScript(
             string versionDir,
             string installerPath,
@@ -842,14 +857,65 @@ namespace AstraBrew_Launcher.Services
             builder.AppendLine($"$log = {Ps(logFile)}");
             builder.AppendLine("New-Item -ItemType Directory -Force -Path (Split-Path -Parent $log) | Out-Null");
             builder.AppendLine("function Log($m) { Add-Content -LiteralPath $log -Value ('[{0}] {1}' -f (Get-Date -Format 'HH:mm:ss'), $m) }");
-            builder.AppendLine("Log 'installer update start'");
+            builder.AppendLine("Log 'installer update start (uninstall then install)'");
             builder.AppendLine($"$targetPid = {processId}");
             builder.AppendLine("$deadline = (Get-Date).AddSeconds(90)");
             builder.AppendLine("while ((Get-Process -Id $targetPid -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 400 }");
             builder.AppendLine("Start-Sleep -Milliseconds 1200");
             builder.AppendLine("Log 'process exited'");
-            builder.AppendLine($"$p = Start-Process -FilePath {Ps(installerPath)} -ArgumentList '/quiet','/norestart' -Wait -PassThru");
-            builder.AppendLine("Log ('installer exit: ' + $p.ExitCode)");
+
+            builder.AppendLine($"$exePath = {Ps(exePath)}");
+            builder.AppendLine($"$targetDir = {Ps(exeDir)}");
+            builder.AppendLine($"$pkg = {Ps(installerPath)}");
+            builder.AppendLine("$dll = Join-Path $targetDir (([System.IO.Path]::GetFileNameWithoutExtension($exePath)) + '.dll')");
+            builder.AppendLine("$before = if (Test-Path -LiteralPath $dll) { (Get-Item -LiteralPath $dll).VersionInfo.ProductVersion } else { '' }");
+            builder.AppendLine("Log ('version before: ' + $before)");
+
+            // 作用域必须和原来一致：装在 Program Files / ProgramData 的就是「为所有人安装」
+            builder.AppendLine("$allUsers = $false");
+            builder.AppendLine("foreach ($r in @([Environment]::GetFolderPath('ProgramFiles'), [Environment]::GetFolderPath('ProgramFilesX86'), [Environment]::GetFolderPath('CommonApplicationData'))) {");
+            builder.AppendLine("    if ($r -and $targetDir.StartsWith($r.TrimEnd('\\') + '\\', [System.StringComparison]::OrdinalIgnoreCase)) { $allUsers = $true }");
+            builder.AppendLine("}");
+            builder.AppendLine("Log ('scope: ' + $(if ($allUsers) { 'all-users' } else { 'current-user' }))");
+            builder.AppendLine("$isMsi = $pkg.EndsWith('.msi', [System.StringComparison]::OrdinalIgnoreCase)");
+
+            // 1) 卸载旧版本。**绝不带 /purge**：那会连设置与缓存一起删。
+            // setup.exe 自己会在同一次提权里先卸载再安装，这里不再单独跑一遍（否则弹两次 UAC）。
+            builder.AppendLine("if ($isMsi) {");
+            builder.AppendLine("    $codes = @()");
+            builder.AppendLine("    foreach ($root in @('HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall', 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall', 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall')) {");
+            builder.AppendLine("        if (-not (Test-Path $root)) { continue }");
+            builder.AppendLine("        foreach ($entry in (Get-ChildItem $root -ErrorAction SilentlyContinue)) {");
+            builder.AppendLine("            $p = Get-ItemProperty $entry.PSPath -ErrorAction SilentlyContinue");
+            builder.AppendLine("            if (-not $p -or -not $p.DisplayName -or -not $p.DisplayName.StartsWith('AstraBrew Launcher')) { continue }");
+            builder.AppendLine("            if ($p.InstallLocation -and -not $p.InstallLocation.TrimEnd('\\').Equals($targetDir, [System.StringComparison]::OrdinalIgnoreCase)) { continue }");
+            builder.AppendLine("            $codes += $entry.PSChildName");
+            builder.AppendLine("        }");
+            builder.AppendLine("    }");
+            builder.AppendLine("    foreach ($code in $codes) {");
+            builder.AppendLine("        Log ('uninstall ' + $code)");
+            builder.AppendLine("        $u = Start-Process -FilePath 'msiexec.exe' -ArgumentList ('/x ' + $code + ' /qn /norestart') -Wait -PassThru");
+            builder.AppendLine("        Log ('uninstall exit: ' + $u.ExitCode)");
+            builder.AppendLine("    }");
+            builder.AppendLine("    # 刚退出的进程、杀软扫描都可能让文件晚一点才消失");
+            builder.AppendLine("    for ($i = 0; $i -lt 40 -and (Test-Path -LiteralPath $exePath); $i++) { Start-Sleep -Milliseconds 250 }");
+            builder.AppendLine("}");
+
+            // 2) 按原目录、原作用域装新版本
+            builder.AppendLine("if ($isMsi) {");
+            builder.AppendLine("    $props = 'INSTALLFOLDER=\"' + $targetDir + '\" INSTALLLOCATION=\"' + $targetDir + '\" REBOOT=ReallySuppress ' + $(if ($allUsers) { 'ALLUSERS=1' } else { 'ALLUSERS=2 MSIINSTALLPERUSER=1' })");
+            builder.AppendLine("    $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList ('/i \"' + $pkg + '\" ' + $props + ' /qn /norestart') -Wait -PassThru");
+            builder.AppendLine("} else {");
+            builder.AppendLine("    $argLine = '/S' + $(if ($allUsers) { ' /ALLUSERS' } else { '' }) + ' /D=\"' + $targetDir + '\"'");
+            builder.AppendLine("    $p = Start-Process -FilePath $pkg -ArgumentList $argLine -Wait -PassThru");
+            builder.AppendLine("}");
+            builder.AppendLine("Log ('install exit: ' + $p.ExitCode)");
+
+            builder.AppendLine("if (-not (Test-Path -LiteralPath $exePath)) { Log 'ERROR: program file missing after install'; exit 1 }");
+            builder.AppendLine("$after = (Get-Item -LiteralPath $dll -ErrorAction SilentlyContinue).VersionInfo.ProductVersion");
+            builder.AppendLine("Log ('version after: ' + $after)");
+            builder.AppendLine("if ($before -and $after -and ($before -eq $after)) { Log 'ERROR: version unchanged, the update did not take effect' }");
+
             // 工作目录必须给程序目录：Windows App SDK 的依赖解析按启动目录找会找空
             builder.AppendLine($"Start-Process -FilePath {Ps(exePath)} -WorkingDirectory {Ps(exeDir)}");
             builder.AppendLine("Log 'new version started'");

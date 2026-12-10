@@ -191,6 +191,94 @@ internal static class MsiEngine
     }
 
     /// <summary>
+    /// **先卸载旧版本，再安装新版本**（用户数据一律保留）。
+    ///
+    /// 为什么不能靠 MSI 自己升级：<c>ProductVersion</c> 只取版本号前三段，
+    /// <c>0.3.0-Beta.4</c> 与 <c>0.3.0-Beta.5</c> 算出来都是 <c>0.3.0</c>——同版本不算升级，
+    /// Windows Installer 也不会用同版本文件覆盖已装文件。结果是「安装成功、退出码 0、文件还是旧的」，
+    /// 自动更新于是报「更新完成」，用户打开的却是旧版本。
+    ///
+    /// 卸载只动 <c>INSTALLFOLDER</c> 里的程序文件与注册表项；<c>%AppData%\AstraBrew Launcher</c>
+    /// 与 <c>%LocalAppData%\AstraBrew Launcher</c> 从来不在安装记录里，不会被删。
+    /// 这里也**不会**调 <see cref="RemoveUserData"/>——那是「卸载并清数据」才做的事。
+    /// </summary>
+    public static int Reinstall(
+        string msiPath,
+        string targetDir,
+        bool forAllUsers,
+        ProgressState state,
+        bool chinese)
+    {
+        string installed = ReadInstallLocation() ?? string.Empty;
+
+        if (FindCandidates(targetDir).Count > 0 || installed.Length > 0)
+        {
+            int removed = Uninstall(msiPath, state, chinese);
+
+            if (removed is not (Success or RebootRequired or UnknownProduct))
+            {
+                return removed;
+            }
+
+            // 旧程序文件还在就说明没卸干净：接着装只会又留下一份旧文件，
+            // 还不如直接报错，让用户关掉占用程序后重试。
+            string leftover = Path.Combine(targetDir, "AstraBrew Launcher.exe");
+
+            if (File.Exists(leftover))
+            {
+                state.SetError(chinese
+                    ? "旧版本没有卸载干净（程序文件仍被占用）。请关闭启动器后重新安装。"
+                    : "The previous version could not be removed (files are still in use). Close the launcher and try again.");
+                return 1603;
+            }
+
+            state.Reset();
+        }
+
+        Directory.CreateDirectory(targetDir);
+
+        return Install(msiPath, targetDir, forAllUsers, state, chinese);
+    }
+
+    /// <summary>
+    /// 装在机器级目录（Program Files / ProgramData）就是「为所有人安装」。
+    /// 静默安装没显式给作用域时按已装目录推断，保住原来的安装范围。
+    /// </summary>
+    public static bool IsMachinePath(string directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory))
+        {
+            return false;
+        }
+
+        string normalized = directory.TrimEnd(Path.DirectorySeparatorChar);
+
+        foreach (Environment.SpecialFolder folder in new[]
+        {
+            Environment.SpecialFolder.ProgramFiles,
+            Environment.SpecialFolder.ProgramFilesX86,
+            Environment.SpecialFolder.CommonApplicationData,
+        })
+        {
+            string root = Environment.GetFolderPath(folder);
+
+            if (root.Length == 0)
+            {
+                continue;
+            }
+
+            if (normalized.StartsWith(
+                    root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// 卸载。原则：**以「目录里的 exe 真的消失」作为成功判据**，而不是看退出码。
     ///
     /// 这台机器上可能躺着多个同名产品记录（换过版本、装过渠道包都会留下），
@@ -255,7 +343,7 @@ internal static class MsiEngine
     }
 
     /// <summary>安装时由 MSI 写进注册表的实际目录；两个作用域都会写一份到 HKCU。</summary>
-    private static string? ReadInstallLocation()
+    public static string? ReadInstallLocation()
     {
         foreach (Microsoft.Win32.RegistryKey root in new[]
         {

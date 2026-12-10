@@ -57,15 +57,10 @@ internal sealed class UpdateRunner(UpdaterArgs args)
             }
             else
             {
-                ui.Stage(text.Install, 85, creeping: true, cap: 85);
-
-                int code = await InstallerMode.RunAsync(args.Package, text, token);
-                if (code is not (0 or 3010))
-                {
-                    throw new UpdateException(
-                        text.ErrInstall.Replace("{0}", "0x" + code.ToString("X")),
-                        "installer exit code " + code);
-                }
+                // 安装版：先卸载旧版本、再按原目录与作用域装新的（用户数据一律保留）。
+                // setup.exe 会在同一次提权里把两步做完，这里只需要一段进度。
+                ui.Stage(text.Reinstall, 55, creeping: true, cap: 88);
+                await InstallerMode.RunAsync(args, text, token);
             }
 
             ui.Stage(text.Launch, 90, creeping: true, cap: 92);
@@ -98,12 +93,15 @@ internal sealed class UpdateRunner(UpdaterArgs args)
         catch (UpdateException ex)
         {
             Log.Error("update failed", ex);
-            ui.Failed(ex.UserText, ex.Message, canRetry: !FileSwap.AlreadySwapped);
+
+            // 已经没有退路时（文件已换好 / 旧版本已卸载）不能再给「打开启动器」：
+            // 那会拉起一个不存在或半新半旧的程序。
+            ui.Failed(ex.UserText, ex.Message, canRetry: !FileSwap.AlreadySwapped && !InstallerMode.OldRemoved);
         }
         catch (Exception ex)
         {
             Log.Error("update failed (unexpected)", ex);
-            ui.Failed(text.ErrGeneric, ex.ToString(), canRetry: !FileSwap.AlreadySwapped);
+            ui.Failed(text.ErrGeneric, ex.ToString(), canRetry: !FileSwap.AlreadySwapped && !InstallerMode.OldRemoved);
         }
     }
 
