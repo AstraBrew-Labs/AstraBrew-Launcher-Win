@@ -276,8 +276,21 @@ namespace AstraBrew_Launcher
             ToolTipService.SetToolTip(NavConsole, tip);
             ToolTipService.SetToolTip(NavExtensions, tip);
 
+            // 资源管理的门槛比上面两个低一档：不要求「当前实例能启动」，
+            // 只要这台机器上有一个装好的酒馆，角色卡/世界书就值得管理。
+            // 一个都没装时点进去只有空列表，不如直接说明原因。
+            bool hasInstance = TavernInstances.AnyRunnable;
+            string? resourceTip = hasInstance ? null : L.Get("Shell.Nav.NeedAnyInstance");
+
+            if (NavResources is not null)
+            {
+                NavResources.IsEnabled = hasInstance;
+                ToolTipService.SetToolTip(NavResources, resourceTip);
+            }
+
             // 正停在被禁用的页面上（比如深链直接跳进来）就退回仪表盘，别留一个死页面
-            if (!ready && _currentTag is "console" or "extensions")
+            if ((!ready && _currentTag is "console" or "extensions")
+                || (!hasInstance && _currentTag == "resources"))
             {
                 NavigateTo("dashboard");
             }
@@ -372,6 +385,12 @@ namespace AstraBrew_Launcher
             // 有前置条件的功能不允许被绕过：深链、页面内跳转、换语言重建都走这里，
             // 统一在这一层拦住，比在每个入口各写一遍可靠
             if (tag is "console" or "extensions" && !AppReadiness.InstanceReady)
+            {
+                tag = "dashboard";
+            }
+
+            // 资源管理只要「有一个能跑的实例」就放行，门槛与导航项的 IsEnabled 保持一致
+            if (tag == "resources" && !TavernInstances.AnyRunnable)
             {
                 tag = "dashboard";
             }

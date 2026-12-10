@@ -1086,7 +1086,7 @@ namespace AstraBrew_Launcher.Views
 
         // ==================== 卡面 ====================
 
-        private async void ChangeCover_Click(object sender, RoutedEventArgs e)
+        private void ChangeCover_Click(object sender, RoutedEventArgs e)
         {
             if (_document is null || !_document.CanReplaceCover)
             {
@@ -1097,13 +1097,28 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
-            var picker = new FileOpenPicker();
-            picker.FileTypeFilter.Add(".png");
-            picker.SuggestedStartLocation = PickerLocationId.PicturesLibrary;
-            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.MainWindow));
+            string[]? picked;
 
-            StorageFile? file = await picker.PickSingleFileAsync();
-            if (file is null)
+            try
+            {
+                // WinRT 的 FileOpenPicker 在未打包应用里会 E_FAIL / 挂起，统一走 Win32 对话框
+                picked = FilePicker.PickFiles(
+                    App.MainWindow is null ? IntPtr.Zero : WindowNative.GetWindowHandle(App.MainWindow),
+                    null,
+                    "图片 (*.png)\0*.png\0所有文件 (*.*)\0*.*\0\0",
+                    multiple: false);
+            }
+            catch (Exception ex)
+            {
+                RuntimeLog.Error($"wb.cover pick failed: {ex.GetType().Name} {ex.Message}");
+                Notify(
+                    L.Get("Wb.Notify.NoCover.Title"),
+                    ex.Message,
+                    NotifySeverity.Error);
+                return;
+            }
+
+            if (picked is null || picked.Length == 0)
             {
                 return;
             }
@@ -1113,13 +1128,13 @@ namespace AstraBrew_Launcher.Views
 
             try
             {
-                _document.ReplaceCover(file.Path);
+                _document.ReplaceCover(picked[0]);
                 Character.CoverSource = ResourcePalette.Thumbnail(_path, 208, ignoreCache: true);
                 UpdateSubText();
 
                 Notify(
                     L.Get("Wb.Notify.CoverChanged.Title"),
-                    L.F("Wb.Notify.CoverChanged.Body", file.Name),
+                    L.F("Wb.Notify.CoverChanged.Body", Path.GetFileName(picked[0])),
                     NotifySeverity.Success);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)

@@ -305,6 +305,44 @@ v[版本号]-[type]     v0.0.0-Beta.0 v0.3.0-Beta.0 v1.0.0-preview.2
 - `Start-Process` 必须带 `-WorkingDirectory <程序目录>`：缺省继承调用者的 cwd，依赖解析会找空。
 - 启动时 `LauncherUpdateService.CleanupStaging()` 清掉上一次留下的 `update\` 与 `.old` / `.new` 残渣。
 
+### 更新进度窗口（`installer/Updater`）
+
+启动器一退出，主界面就没了；换文件/跑安装这段（便携版十几秒、MSI 几分钟）要有自己的窗口。
+那是一个**独立的小 exe**（`AstraBrewLauncher.Updater.exe`，单文件自包含，只依赖 User32 + GDI32），
+随包分发，由 `tools/package.ps1` 在第 3 步之后 publish 进发布目录（失败必须 throw，不许产出没有它的包）。
+
+流程：`BeginInstall` 把 updater 复制到 `update\<版本>\` 再启动 → 它等旧 PID 退出并探测 exe 句柄释放
+→ 便携版做目录交换 / 安装版跑 `setup.exe /S` → 启动新版并带 `--update-token <guid>`
+→ 新版主窗口 `Activated` 后 Set 同名事件 → 更新器收到就关窗。
+没有 updater 时（旧包、被删、`--probe` 不过）完整回退原来的 PowerShell 脚本，行为不变。
+
+**五条必须守住的规则**
+
+1. **updater 绝不能从程序目录里跑**：它自己的 exe/dll 会占着目录，`Directory.Move` 必然 Access denied。
+   先复制到 `update\<版本>\`（`TryPrepareUpdater`）。测试时也一样——直接跑 `app\AstraBrewLauncher.Updater.exe`
+   去换 `app`，100% 失败。
+2. **字体必须从临时副本加载**：`AddFontResourceExW` 会把 ttf 映射进进程并持有到退出，
+   从程序目录加载等于把目录钉死（实测改名 60 次 × 500ms 全 Access denied）。先复制到
+   `%TEMP%\astrabrew-updater\ui-font.ttf` 再注册（`Gdi.cs` 的 `FindEmbeddedFont`）。
+   **同理，任何"更新期间还活着的进程"都不要从目标目录加载资源。**
+3. **改名重试给 30 秒**（60 × 500ms）：启动器退出后杀软/索引器还会扫一遍目录，扫描期间改不了名。
+   只给 10 秒会把正常更新误判成「目录被占用」。
+4. **互斥量 + 一次性 token**：`Local\AstraBrewLauncher.Updating` 表示"正在更新"；
+   `Local\AstraBrewLauncher.UpdateReady.<token>` 表示"新版起来了"。用户双击旧快捷方式时没有 token，
+   `UpdateGate` 弹「正在更新，请稍候」后退出——**不要再开第二个窗口**。
+   保险：互斥量在但更新窗口不在超过 1.5 秒，就放行（宁可双开，不能把人锁在门外）。
+5. **失败窗口不许自动关**：`Failed` 之后兜底逻辑必须跳过 `WM_CLOSE`，否则错误原因一闪而过。
+   失败态给「打开启动器 / 查看日志 / 关闭」，日志路径固定 `%TEMP%\astrabrew-launcher\update.log`。
+
+进度是**阶段式**的（等待退出 5 → 准备 10 → 交换到 72 / 安装到 85 → 启动 90 → 等窗口 96 → 100）：
+执行段用指数逼近缓慢爬升并**硬封顶**，`100` 只在收到就绪事件后由状态机显式设置——走满再卡住
+是最像"死机"的形态。阶段切换要先快速追到该段起点，否则会出现"文案说在等新版本、数字还 5%"。
+
+窗口视觉：432×176、圆角 8（Win11 走 `DWMWA_WINDOW_CORNER_PREFERENCE`，Win10 退回 `SetWindowRgn`）、
+顶部 2px 强调色细带、前 6 秒置顶之后取消、`WM_CLOSE` 在更新中直接忽略。
+配色跟 `[ui] theme` 走，`system` 时读 `AppsUseLightTheme`；缩放取 `[ui] scale`。
+**不要**用 WinForms / System.Drawing——多引一个框架，单文件体积翻倍，而这里只画一条进度条。
+
 ### 界面
 
 - 关于页是唯一入口：按钮与右侧状态行是**状态驱动**的（Never / Checking / UpToDate / Available /

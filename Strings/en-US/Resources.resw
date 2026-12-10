@@ -3222,6 +3222,12 @@ It goes to the recycle bin, but the extension's own settings are not kept.</valu
   <data name="Res.Notify.DirNotWritable" xml:space="preserve">
     <value>The folder is not writable</value>
   </data>
+  <data name="Res.Notify.PickerFail" xml:space="preserve">
+    <value>Couldn't open the file picker</value>
+  </data>
+  <data name="Res.Notify.RescanFail" xml:space="preserve">
+    <value>Rescan failed</value>
+  </data>
   <data name="Res.Notify.ImportFail" xml:space="preserve">
     <value>Import failed</value>
   </data>
@@ -6882,6 +6888,24 @@ Merge: keep the current config and only add the keys it is missing.</value>
   </data>
   <data name="Shell.Boot.Loading" xml:space="preserve">
     <value>Loading…</value>
+  </data>
+  <data name="Shell.Nav.NeedAnyInstance" xml:space="preserve">
+    <value>Install a tavern instance first — resources are managed here</value>
+  </data>
+  <data name="Dashboard.Version.NeedInstance" xml:space="preserve">
+    <value>Install a tavern instance first to switch versions</value>
+  </data>
+  <data name="Dashboard.Scope.NeedConfig" xml:space="preserve">
+    <value>Create a tavern config first to change the service scope</value>
+  </data>
+  <data name="Settings.Scope.NeedConfig" xml:space="preserve">
+    <value>Create a tavern config first to change the bind scope</value>
+  </data>
+  <data name="Dashboard.Mode.NeedConfig" xml:space="preserve">
+    <value>Create a tavern config first to change the launch mode</value>
+  </data>
+  <data name="Settings.StartMode.NeedConfig" xml:space="preserve">
+    <value>Create a tavern config first to change the default launch mode</value>
   </data>
   <data name="Shell.Nav.NeedInstance" xml:space="preserve">
     <value>Install or repair a tavern instance first</value>

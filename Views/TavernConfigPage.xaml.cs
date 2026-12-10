@@ -1376,23 +1376,30 @@ namespace AstraBrew_Launcher.Views
             }
         }
 
-        private static async Task<string?> PickConfigAsync()
+        private Task<string?> PickConfigAsync()
         {
-            var picker = new FileOpenPicker
+            // WinRT 的 FileOpenPicker 在未打包应用里会 E_FAIL / 挂起，统一走 Win32 对话框
+            if (App.MainWindow is null)
             {
-                SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
-            };
-
-            picker.FileTypeFilter.Add(".yaml");
-            picker.FileTypeFilter.Add(".yml");
-
-            if (App.MainWindow is not null)
-            {
-                InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.MainWindow));
+                return Task.FromResult<string?>(null);
             }
 
-            StorageFile? file = await picker.PickSingleFileAsync();
-            return file?.Path;
+            try
+            {
+                string[]? picked = FilePicker.PickFiles(
+                    WindowNative.GetWindowHandle(App.MainWindow),
+                    null,
+                    "酒馆配置 (*.yaml;*.yml)\0*.yaml;*.yml\0所有文件 (*.*)\0*.*\0\0",
+                    multiple: false);
+
+                return Task.FromResult(picked is { Length: > 0 } ? picked[0] : null);
+            }
+            catch (Exception ex)
+            {
+                RuntimeLog.Error(
+                    $"cfg.pick failed: {ex.GetType().Name} 0x{ex.HResult:X8} {ex.Message}");
+                return Task.FromResult<string?>(null);
+            }
         }
 
         // ==================== 保存状态 ====================

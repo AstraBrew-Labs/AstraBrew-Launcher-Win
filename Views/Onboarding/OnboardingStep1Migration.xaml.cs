@@ -255,27 +255,18 @@ namespace AstraBrew_Launcher.Views.Onboarding
             return grid;
         }
 
-        private async void PickConfig_Click(object sender, RoutedEventArgs e)
+        private void PickConfig_Click(object sender, RoutedEventArgs e)
         {
-            var picker = new FileOpenPicker
-            {
-                SuggestedStartLocation = PickerLocationId.ComputerFolder,
-                ViewMode = PickerViewMode.List,
-            };
-
-            picker.FileTypeFilter.Add(".yaml");
-            picker.FileTypeFilter.Add(".yml");
-
-            if (App.MainWindow is not null)
-            {
-                InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.MainWindow));
-            }
-
-            StorageFile? file;
+            // WinRT 的 FileOpenPicker 在未打包应用里会 E_FAIL / 挂起，统一走 Win32 对话框
+            string[]? picked;
 
             try
             {
-                file = await picker.PickSingleFileAsync();
+                picked = FilePicker.PickFiles(
+                    App.MainWindow is null ? IntPtr.Zero : WindowNative.GetWindowHandle(App.MainWindow),
+                    null,
+                    "酒馆配置 (*.yaml;*.yml)\0*.yaml;*.yml\0所有文件 (*.*)\0*.*\0\0",
+                    multiple: false);
             }
             catch (Exception ex)
             {
@@ -283,7 +274,14 @@ namespace AstraBrew_Launcher.Views.Onboarding
                 return;
             }
 
-            if (file is null || Path.GetDirectoryName(file.Path) is not { Length: > 0 } directory)
+            if (picked is null || picked.Length == 0)
+            {
+                return;
+            }
+
+            string file = picked[0];
+
+            if (Path.GetDirectoryName(file) is not { Length: > 0 } directory)
             {
                 return;
             }

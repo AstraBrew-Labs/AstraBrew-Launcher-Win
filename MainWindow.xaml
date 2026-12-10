@@ -146,7 +146,7 @@
                                     Visibility="Collapsed" />
                             </NavigationViewItem.InfoBadge>
                         </NavigationViewItem>
-                        <NavigationViewItem controls:Loc.Content="Shell.Nav.Resources.Content" Tag="resources">
+                        <NavigationViewItem x:Name="NavResources" controls:Loc.Content="Shell.Nav.Resources.Content" Tag="resources">
                             <NavigationViewItem.Icon>
                                 <FontIcon Glyph="&#xE8B7;" />
                             </NavigationViewItem.Icon>

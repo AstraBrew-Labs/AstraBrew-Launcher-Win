@@ -302,6 +302,37 @@ namespace AstraBrew_Launcher.Services
         /// <summary>本地实例，顺序即列表顺序。</summary>
         public static IReadOnlyList<TavernInstance> Locals => LocalList;
 
+        /// <summary>
+        /// 是否至少有一个「装好且依赖齐全」的实例（内置或本地任意一个）。
+        ///
+        /// 和 <see cref="AppReadiness.InstanceReady"/> 的区别：那个只看 <see cref="Current"/>，
+        /// 回答的是「现在能不能启动」。这里回答的是「这台机器上有没有酒馆可用」——
+        /// 资源管理、仪表盘的版本切换这些入口，只要有一个实例就能用，
+        /// 不该因为用户没把它设为当前实例而整片灰掉。
+        /// </summary>
+        public static bool AnyRunnable
+        {
+            get
+            {
+                if (BuiltinInstalled && BuiltinDepsReady)
+                {
+                    return true;
+                }
+
+                foreach (TavernInstance instance in LocalList)
+                {
+                    // 本地实例进入清单时已校验过 package.json，IsInstalled 恒为 true，
+                    // 所以这里只差依赖
+                    if (instance.DepsReady)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
         /// <summary>全部实例，内置在前、本地在后。</summary>
         public static IReadOnlyList<TavernInstance> All => AllList;
 

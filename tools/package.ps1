@@ -46,7 +46,7 @@ function Step([string]$text) {
 # ---------------------------------------------------------------- 0. 前置检查
 
 # 应用在跑的时候输出目录是锁着的，PRI 生成会以 PRI210 失败，报错信息还看不出是这个原因
-$running = Get-Process -Name 'AstraBrew Launcher' -ErrorAction SilentlyContinue
+$running = Get-Process -Name 'AstraBrew Launcher', 'AstraBrewLauncher.Updater' -ErrorAction SilentlyContinue
 if ($running) {
     $pids = ($running | ForEach-Object { $_.Id }) -join ', '
     throw "AstraBrew Launcher 正在运行（PID $pids）。先关掉它再打包，否则输出目录被占用会报 PRI210。"
@@ -109,6 +109,32 @@ if ($channelLabel) {
 
 $baseName = "AstraBrewLauncher-$version-$rid"
 Write-Host "版本 $version（MSI $msiVersion）  名称 $baseName" -ForegroundColor DarkGray
+
+# ---------------------------------------------------------------- 3.5 发布更新器
+
+Step "发布更新器（更新过程中的进度窗口）"
+
+# 这个 exe 必须随包发出去：主程序在更新时先退出，只有它能在那段空窗里显示进度、
+# 换完文件再把新版拉起来。没有它，「关于 → 立即更新」会退回旧的隐藏 PowerShell 链路，
+# 用户又会看到「启动器消失了、什么都没有」。
+$updaterProject = Join-Path $root 'installer\Updater\Updater.csproj'
+$updaterWork = Join-Path $workDir 'updater'
+
+& dotnet publish $updaterProject `
+    -c Release -r $rid --self-contained true `
+    -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true `
+    -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=true `
+    -p:ProductDisplayName="$displayName" -p:ProductVersionLabel="$version" `
+    -o $updaterWork
+if ($LASTEXITCODE -ne 0) { throw '更新器发布失败。没有它，更新过程会退回无界面的旧链路，不能这样发出去。' }
+
+$updaterExe = Join-Path $updaterWork 'AstraBrewLauncher.Updater.exe'
+if (-not (Test-Path $updaterExe)) { throw "更新器没有产出：$updaterExe" }
+
+# 放进 publish 目录：zip 与 MSI 都从这棵树取文件（Package.wxs 的 Files Include 会带上）
+Copy-Item $updaterExe $publishDir -Force
+$updaterSize = [math]::Round((Get-Item $updaterExe).Length / 1MB, 1)
+Write-Host "  更新器 $updaterSize MB" -ForegroundColor DarkGray
 
 # ---------------------------------------------------------------- 4. 组装待打包目录
 

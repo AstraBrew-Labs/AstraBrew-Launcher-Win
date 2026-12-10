@@ -499,6 +499,25 @@ namespace AstraBrew_Launcher.Views
             // 小白版也要给——选了服务器模式却拿不到「服务范围」，等于把人锁在局域网里没法改。
             bool server = LauncherSettings.StartMode == QuickStartMode.Server;
 
+            // 没有 config.yaml 时不允许改「默认启动方式」：
+            // 模式本身只写 settings.toml，但服务器模式会顺手往配置里写白名单，
+            // 文件不在就什么也没写进去，用户却以为网络已经放行了。
+            // 判据与仪表盘那三张模式卡保持同一套（GlobalTavernConfig.HasGlobalConfig）。
+            bool modeEditable = GlobalTavernConfig.HasGlobalConfig;
+            StartModePicker.IsEnabled = modeEditable;
+            StartModePicker.Opacity = modeEditable ? 1 : 0.45;
+            ToolTipService.SetToolTip(
+                StartModePicker,
+                modeEditable ? null : L.Get("Settings.StartMode.NeedConfig"));
+
+            // 「绑定范围」是启动方式的下级，和仪表盘的服务模式是同一个入口，
+            // 同样写 config.yaml 的 listen——判据必须跟上面一致。
+            ScopePicker.IsEnabled = modeEditable;
+            ScopePicker.Opacity = modeEditable ? 1 : 0.45;
+            ToolTipService.SetToolTip(
+                ScopePicker,
+                modeEditable ? null : L.Get("Settings.Scope.NeedConfig"));
+
             ServerRows.Visibility = server
                 ? Visibility.Visible
                 : Visibility.Collapsed;
@@ -1288,6 +1307,13 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
+            // 控件已经灰了，这里再兜一层：键盘、程序化赋值、以及「灰之前就点下去」的竞态
+            if (!GlobalTavernConfig.HasGlobalConfig)
+            {
+                SyncExternalChoices();
+                return;
+            }
+
             LauncherSettings.SetStartMode((QuickStartMode)StartModePicker.SelectedIndex);
             ApplyConditions();
             MarkDirty();
@@ -1340,6 +1366,13 @@ namespace AstraBrew_Launcher.Views
         {
             if (_sync)
             {
+                return;
+            }
+
+            // 与启动方式同一条规则：没有配置就不允许改绑定范围（控件已灰，这里兜底）
+            if (!GlobalTavernConfig.HasGlobalConfig)
+            {
+                SyncExternalChoices();
                 return;
             }
 
@@ -1907,16 +1940,26 @@ namespace AstraBrew_Launcher.Views
 
         private async Task<string?> PickFolderAsync()
         {
-            var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
-            picker.FileTypeFilter.Add("*");
+            await Task.Yield();
 
-            if (App.MainWindow is not null)
+            // WinRT 的 FolderPicker 在未打包应用里有同样的问题，统一走 Win32
+            if (App.MainWindow is null)
             {
-                InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.MainWindow));
+                return null;
             }
 
-            var folder = await picker.PickSingleFolderAsync();
-            return folder?.Path;
+            try
+            {
+                return FilePicker.PickFolder(
+                    WindowNative.GetWindowHandle(App.MainWindow),
+                    L.Get("Settings.Row.Data.Location.Title"));
+            }
+            catch (Exception ex)
+            {
+                RuntimeLog.Error(
+                    $"settings.folder pick failed: {ex.GetType().Name} 0x{ex.HResult:X8} {ex.Message}");
+                return null;
+            }
         }
 
         private static void RevealInExplorer(string? path)

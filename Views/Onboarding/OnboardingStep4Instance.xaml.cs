@@ -202,25 +202,18 @@ namespace AstraBrew_Launcher.Views.Onboarding
             Scan_Changed(this, EventArgs.Empty);
         }
 
-        private async void Add_Click(object sender, RoutedEventArgs e)
+        private void Add_Click(object sender, RoutedEventArgs e)
         {
-            var picker = new FileOpenPicker
-            {
-                SuggestedStartLocation = PickerLocationId.ComputerFolder,
-                ViewMode = PickerViewMode.List,
-            };
-            picker.FileTypeFilter.Add(".json");
-
-            if (App.MainWindow is not null)
-            {
-                InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.MainWindow));
-            }
-
-            StorageFile? file;
+            // WinRT 的 FileOpenPicker 在未打包应用里会 E_FAIL / 挂起，统一走 Win32 对话框
+            string[]? picked;
 
             try
             {
-                file = await picker.PickSingleFileAsync();
+                picked = FilePicker.PickFiles(
+                    App.MainWindow is null ? IntPtr.Zero : WindowNative.GetWindowHandle(App.MainWindow),
+                    null,
+                    "酒馆清单 (package.json)\0*.json\0所有文件 (*.*)\0*.*\0\0",
+                    multiple: false);
             }
             catch (Exception ex)
             {
@@ -228,17 +221,19 @@ namespace AstraBrew_Launcher.Views.Onboarding
                 return;
             }
 
-            if (file is null)
+            if (picked is null || picked.Length == 0)
             {
                 return;
             }
 
-            LocalAddStatus status = OnboardingInstances.AddLocalAt(file.Path, out TavernInstance? instance);
+            string file = picked[0];
+
+            LocalAddStatus status = OnboardingInstances.AddLocalAt(file, out TavernInstance? instance);
 
             switch (status)
             {
                 case LocalAddStatus.Added:
-                    AppNotify.Success(L.Get("Setup.S4.Notify.Added"), instance?.Path ?? file.Path);
+                    AppNotify.Success(L.Get("Setup.S4.Notify.Added"), instance?.Path ?? file);
                     break;
 
                 case LocalAddStatus.Duplicate:
@@ -254,7 +249,7 @@ namespace AstraBrew_Launcher.Views.Onboarding
                     break;
 
                 default:
-                    AppNotify.Error(L.Get("Setup.S4.Notify.Unreadable"), file.Path);
+                    AppNotify.Error(L.Get("Setup.S4.Notify.Unreadable"), file);
                     break;
             }
 

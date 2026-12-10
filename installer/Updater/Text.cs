@@ -1,0 +1,128 @@
+namespace AstraBrewUpdater;
+
+/// <summary>
+/// 窗口文案。不走 MRT：更新器要能独立运行（主程序的资源包可能正在被替换），
+/// 而且这里总共十几句，按 <c>--lang</c> 选一张表最省事、也最不容易在文件被锁时出错。
+/// </summary>
+internal sealed class Text
+{
+    public static Text For(bool chinese) => chinese ? Chinese : English;
+
+    private static readonly Text Chinese = new()
+    {
+        WindowTitle = "正在更新",
+        Subtitle = "请勿关闭此窗口",
+        Footer = "更新期间启动器会自动重启",
+        WaitingExit = "正在等待启动器退出…",
+        Preparing = "正在准备更新…",
+        Swap = "正在替换程序文件…",
+        Install = "正在安装新版本，可能需要 1–3 分钟…",
+        Launch = "正在启动新版本…",
+        WaitWindow = "正在等待新版本就绪…",
+        Done = "更新完成",
+        Failed = "更新失败",
+        Elapsed = "已用时 {0}",
+        ButtonRestart = "打开启动器",
+        ButtonRestore = "恢复旧版本",
+        ButtonLog = "查看日志",
+        ButtonClose = "关闭",
+        ErrNoSpace = "磁盘空间不足，还需要约 {0} MB",
+        ErrCorrupt = "更新包已损坏，请重新下载",
+        ErrBusy = "无法替换程序文件：目录被占用。请关闭资源管理器窗口，或暂时停用杀毒软件后重试。",
+        ErrRolledBack = "替换失败，已回滚到原版本",
+        ErrInstall = "安装失败（退出码 {0}）",
+        ErrUac = "已取消管理员授权，程序仍是旧版本",
+        ErrLaunch = "新版本没能启动。可以退回更新前的版本，或手动打开启动器。",
+        ErrTimeout = "启动器没有在预期时间内退出",
+        ErrGeneric = "更新过程中出现意外错误",
+        ErrTargetReadOnly = "程序目录不可写。请把它移到有写权限的位置，或改用安装版。",
+    };
+
+    private static readonly Text English = new()
+    {
+        WindowTitle = "Updating",
+        Subtitle = "Please keep this window open",
+        Footer = "The launcher restarts automatically when done",
+        WaitingExit = "Waiting for the launcher to close…",
+        Preparing = "Preparing the update…",
+        Swap = "Replacing program files…",
+        Install = "Installing the new version, this may take 1–3 minutes…",
+        Launch = "Starting the new version…",
+        WaitWindow = "Waiting for the new version…",
+        Done = "Update complete",
+        Failed = "Update failed",
+        Elapsed = "Elapsed {0}",
+        ButtonRestart = "Open launcher",
+        ButtonRestore = "Restore previous version",
+        ButtonLog = "View log",
+        ButtonClose = "Close",
+        ErrNoSpace = "Not enough disk space — about {0} MB more needed",
+        ErrCorrupt = "The update package is damaged. Please download it again.",
+        ErrBusy = "Can't replace the program files: the folder is in use. Close Explorer windows or pause your antivirus, then try again.",
+        ErrRolledBack = "Replacement failed; rolled back to the previous version",
+        ErrInstall = "Installation failed (exit code {0})",
+        ErrUac = "Administrator permission was cancelled; you're still on the old version",
+        ErrLaunch = "The new version didn't start. Go back to the previous version, or open the launcher manually.",
+        ErrTimeout = "The launcher didn't exit in time",
+        ErrGeneric = "Something went wrong during the update",
+        ErrTargetReadOnly = "The program folder isn't writable. Move it somewhere writable, or use the installer version.",
+    };
+
+    public required string WindowTitle { get; init; }
+
+    public required string Subtitle { get; init; }
+
+    public required string Footer { get; init; }
+
+    public required string WaitingExit { get; init; }
+
+    public required string Preparing { get; init; }
+
+    public required string Swap { get; init; }
+
+    public required string Install { get; init; }
+
+    public required string Launch { get; init; }
+
+    public required string WaitWindow { get; init; }
+
+    public required string Done { get; init; }
+
+    public required string Failed { get; init; }
+
+    public required string Elapsed { get; init; }
+
+    public required string ButtonRestart { get; init; }
+
+    public required string ButtonRestore { get; init; }
+
+    public required string ButtonLog { get; init; }
+
+    public required string ButtonClose { get; init; }
+
+    public required string ErrNoSpace { get; init; }
+
+    public required string ErrCorrupt { get; init; }
+
+    public required string ErrBusy { get; init; }
+
+    public required string ErrRolledBack { get; init; }
+
+    public required string ErrInstall { get; init; }
+
+    public required string ErrUac { get; init; }
+
+    public required string ErrLaunch { get; init; }
+
+    public required string ErrTimeout { get; init; }
+
+    public required string ErrGeneric { get; init; }
+
+    public required string ErrTargetReadOnly { get; init; }
+}
+
+/// <summary>更新过程中的异常：<see cref="UserText"/> 会原样显示在失败界面上。</summary>
+internal sealed class UpdateException(string userText, string detail) : Exception(detail)
+{
+    public string UserText { get; } = userText;
+}

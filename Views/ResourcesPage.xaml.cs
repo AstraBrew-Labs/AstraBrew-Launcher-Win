@@ -1451,29 +1451,51 @@ namespace AstraBrew_Launcher.Views
                 }
             }
 
-            var picker = new FileOpenPicker();
-            picker.SuggestedStartLocation = PickerLocationId.Downloads;
-
-            switch (_tab)
+            if (App.MainWindow is null)
             {
-                case TabKind.Characters:
-                    picker.FileTypeFilter.Add(".png");
-                    picker.FileTypeFilter.Add(".json");
-                    break;
-                default:
-                    picker.FileTypeFilter.Add(".json");
-                    break;
+                Notify(L.Get("Res.Notify.PickerFail"), "MainWindow is null", NotifySeverity.Error);
+                return;
             }
 
-            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.MainWindow));
+            // 走 Win32 的打开对话框：WinRT 那两套（Windows.Storage 与 App SDK 新版）
+            // 在未打包应用里一个抛 E_FAIL、一个直接挂起，用户看到的就是「点了没反应」。
+            string filter = _tab == TabKind.Characters
+                ? "角色卡 (*.png;*.json)\0*.png;*.json\0所有文件 (*.*)\0*.*\0\0"
+                : "JSON (*.json)\0*.json\0所有文件 (*.*)\0*.*\0\0";
 
-            IReadOnlyList<StorageFile> files = await picker.PickMultipleFilesAsync();
-            if (files is null || files.Count == 0)
+            string[]? picked;
+
+            try
+            {
+                picked = FilePicker.PickFiles(
+                    WindowNative.GetWindowHandle(App.MainWindow),
+                    L.Get(_tab switch
+                    {
+                        TabKind.Characters => "Res.Action.ImportCharacters",
+                        TabKind.WorldBooks => "Res.Action.ImportWorldBooks",
+                        _ => "Res.Action.ImportPresets",
+                    }),
+                    filter,
+                    multiple: true);
+
+                RuntimeLog.Info($"res.import picker: picked {picked?.Length ?? -1}");
+            }
+            catch (Exception ex)
+            {
+                // 以前这里没兜住，异常会从 async void 里溜走，用户看到的就是「点了没反应」。
+                RuntimeLog.Error(
+                    $"res.import picker open failed: {ex.GetType().Name} " +
+                    $"0x{ex.HResult:X8} {ex.Message}");
+                Notify(L.Get("Res.Notify.PickerFail"), ex.Message, NotifySeverity.Error);
+                return;
+            }
+
+            if (picked is null || picked.Length == 0)
             {
                 return;
             }
 
-            await RunImportAsync(files.Select(file => file.Path).ToList());
+            await RunImportAsync(picked);
         }
 
         /// <summary>选完文件之后的实际导入：结构检查 → 复制 → 报告。</summary>
@@ -1493,10 +1515,25 @@ namespace AstraBrew_Launcher.Views
                 _ => ResourceKind.Character,
             };
 
-            ImportReport report = await TavernLibrary.ImportAsync(kind, folder, paths);
+            ImportReport report;
 
-            _busy = false;
-            ImportButton.IsEnabled = true;
+            try
+            {
+                report = await TavernLibrary.ImportAsync(kind, folder, paths);
+            }
+            catch (Exception ex)
+            {
+                // 导入中途出意外（目录不可写、文件被占用、解析异常……）：
+                // 按钮和 _busy 必须在 finally 里还回去，
+                // 否则用户下一次点「导入」时会被开头的 if (_busy) return 直接吃掉，表现为「没反应」
+                Notify(L.Get("Res.Notify.ImportFail"), ex.Message, NotifySeverity.Error);
+                return;
+            }
+            finally
+            {
+                _busy = false;
+                ImportButton.IsEnabled = true;
+            }
 
             if (report.Imported > 0)
             {
@@ -1593,13 +1630,24 @@ namespace AstraBrew_Launcher.Views
                 button.IsEnabled = false;
             }
 
-            LibraryCache.Invalidate();
-            await ReloadAsync(keepSelection: true);
-
-            _busy = false;
-            if (sender is Button done)
+            try
             {
-                done.IsEnabled = true;
+                LibraryCache.Invalidate();
+                await ReloadAsync(keepSelection: true);
+            }
+            catch (Exception ex)
+            {
+                // 磁盘不可读之类：说清楚，别让「重新扫描」变成一个点不动的按钮
+                Notify(L.Get("Res.Notify.RescanFail"), ex.Message, NotifySeverity.Error);
+                return;
+            }
+            finally
+            {
+                _busy = false;
+                if (sender is Button done)
+                {
+                    done.IsEnabled = true;
+                }
             }
 
             Notify(
@@ -1704,8 +1752,24 @@ namespace AstraBrew_Launcher.Views
             }
 
             _busy = true;
-            (bool ok, string? error) = await ShellFile.MoveToRecycleBinAsync(path);
-            _busy = false;
+
+            bool ok;
+            string? error;
+
+            try
+            {
+                (ok, error) = await ShellFile.MoveToRecycleBinAsync(path);
+            }
+            catch (Exception ex)
+            {
+                ok = false;
+                error = ex.Message;
+            }
+            finally
+            {
+                // 和导入同一个道理：异常不能让 _busy 永久为 true，否则整个页面都点不动了
+                _busy = false;
+            }
 
             if (!ok)
             {

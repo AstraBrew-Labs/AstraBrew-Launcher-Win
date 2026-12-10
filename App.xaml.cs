@@ -69,6 +69,16 @@ namespace AstraBrew_Launcher
             // 它自己会先清理过期文件，失败也静默，不会挡住启动。
             RuntimeLog.StartSession();
 
+            // 更新进行中：更新器还活着的时候，绝不能再去动注册表、抢单实例锁或开第二个窗口
+            // （那时候程序目录正在被改名/替换，再启动就是半成品）。
+            UpdateGate.GateResult gate = UpdateGate.Inspect(Environment.GetCommandLineArgs());
+            if (gate.State == UpdateGate.GateState.Blocked)
+            {
+                RuntimeLog.Info("startup blocked: update in progress");
+                UpdateGate.ShowBusyAndExit();
+                return;
+            }
+
             // 浏览器点 launcher-astrabrew:// 时，Windows 会把链接当命令行参数塞进来
             string? deepLink = UriScheme.FindInArgs(Environment.GetCommandLineArgs());
 
@@ -96,6 +106,22 @@ namespace AstraBrew_Launcher
             var window = new MainWindow();
             MainWindow = window;
             window.Activate();
+
+            // 这次启动是更新器拉起的：等主窗口真的显示出来再回报，它收到就关掉进度窗口。
+            // 用 Activated 而不是 Activate() 之后立刻发——后者只是排进消息队列，
+            // 界面可能还没画出来，更新器提前关窗就又出现「空档」了。
+            if (gate.State == UpdateGate.GateState.Authorized)
+            {
+                string? token = gate.Token;
+
+                window.Activated += (_, _) => UpdateGate.SignalReady(token);
+
+                // 兜底：某些环境（无焦点桌面）可能不触发 Activated，排一次低优先级任务再发一遍。
+                // Set 是幂等的，重复发没有副作用。
+                window.DispatcherQueue.TryEnqueue(
+                    Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                    () => UpdateGate.SignalReady(token));
+            }
 
             // 主实例蹲在管道上收别人递来的链接；回调在后台线程，切回 UI 线程再动视觉树
             SingleInstance.Listen(message =>

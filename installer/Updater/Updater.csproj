@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    更新进度窗口（独立进程）。
+
+    为什么单独一个 exe：
+    · 主程序在更新时必须先退出（文件被自己占着就换不掉），WinUI 也随之消失；
+    · 自包含发布有 540 个文件，把主 exe 复制一份到临时目录不现实。
+
+    为什么不用 WinForms / System.Drawing：
+    · WinForms 会拖进整个 WindowsDesktop 框架，单文件体积翻几倍；
+    · 这里只画一条进度条，用 GDI32 直绘就没有任何 NuGet 依赖，离线也能构建。
+
+    这个工程不进 .sln（解决方案是 4 渠道 × 3 架构的矩阵，更新器只有一种形态），
+    由 tools\package.ps1 单独 publish 后复制进发布目录。
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+
+    <AssemblyName>AstraBrewLauncher.Updater</AssemblyName>
+    <RootNamespace>AstraBrewUpdater</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\Assets\app.ico</ApplicationIcon>
+
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+
+    <!--  文案由命令行参数选语言，不走 ICU：单文件能小一大截  -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+
+    <AssemblyTitle>AstraBrew Launcher Updater</AssemblyTitle>
+    <Product>AstraBrew Launcher</Product>
+    <Company>AstraBrew Labs</Company>
+    <Copyright>© AstraBrew Labs</Copyright>
+
+    <ProductDisplayName Condition="'$(ProductDisplayName)' == ''">AstraBrew Launcher</ProductDisplayName>
+    <ProductVersionLabel Condition="'$(ProductVersionLabel)' == ''">0.0.0</ProductVersionLabel>
+  </PropertyGroup>
+
+  <!--  版本号与产品名由 package.ps1 传进来，显示在窗口标题里  -->
+  <ItemGroup>
+    <AssemblyMetadata Include="ProductDisplayName" Value="$(ProductDisplayName)" />
+    <AssemblyMetadata Include="ProductVersionLabel" Value="$(ProductVersionLabel)" />
+  </ItemGroup>
+
+</Project>

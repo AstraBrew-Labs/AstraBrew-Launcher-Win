@@ -81,7 +81,10 @@ namespace AstraBrew_Launcher.Services
                     _ => ValidatePreset(path),
                 };
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            // 文件内容是用户从外部拿来的：PNG 分块被截断、base64 写坏、JSON 深度异常……
+            // 任何解析异常都只说明「这张卡读不了」，不该只兜 IO 类异常——
+            // 漏出去的那一个会把页面上的导入按钮永久卡在「处理中」。
+            catch (Exception ex)
             {
                 return ResourceCheck.Fail(ex.Message);
             }

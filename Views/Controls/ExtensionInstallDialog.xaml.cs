@@ -141,26 +141,36 @@ namespace AstraBrew_Launcher.Views.Controls
 
         // ==================== 离线包 ====================
 
-        private async void PickOffline_Click(object sender, RoutedEventArgs e)
+        private void PickOffline_Click(object sender, RoutedEventArgs e)
         {
-            var picker = new FileOpenPicker();
-            picker.FileTypeFilter.Add(".zip");
-            picker.SuggestedStartLocation = PickerLocationId.Downloads;
+            string[]? files;
 
-            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.MainWindow));
+            try
+            {
+                files = FilePicker.PickFiles(
+                    App.MainWindow is null ? IntPtr.Zero : WindowNative.GetWindowHandle(App.MainWindow),
+                    null,
+                    "扩展包 (*.zip)\0*.zip\0所有文件 (*.*)\0*.*\0\0",
+                    multiple: true);
+            }
+            catch (Exception ex)
+            {
+                RuntimeLog.Error(
+                    $"ext.pick failed: {ex.GetType().Name} 0x{ex.HResult:X8} {ex.Message}");
+                return;
+            }
 
-            IReadOnlyList<StorageFile>? files = await picker.PickMultipleFilesAsync();
-            if (files is null || files.Count == 0)
+            if (files is null || files.Length == 0)
             {
                 return;
             }
 
             _paths.Clear();
-            foreach (StorageFile file in files)
+            foreach (string path in files)
             {
-                if (!_paths.Contains(file.Path, StringComparer.OrdinalIgnoreCase))
+                if (!_paths.Contains(path, StringComparer.OrdinalIgnoreCase))
                 {
-                    _paths.Add(file.Path);
+                    _paths.Add(path);
                 }
             }
 

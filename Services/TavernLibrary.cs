@@ -904,27 +904,37 @@ namespace AstraBrew_Launcher.Services
                     {
                         string name = System.IO.Path.GetFileName(file);
 
-                        if (!File.Exists(file))
+                        // 一个文件出任何事都只影响它自己：这批里有十张卡，不能因为第三张
+                        // 损坏就让前两张白导、后面七张全不导，更不能让异常冒到页面去。
+                        try
                         {
-                            failed.Add(new ImportFailure(name, L.Get("Miss.Wb.NoFile")));
-                            continue;
-                        }
+                            if (!File.Exists(file))
+                            {
+                                failed.Add(new ImportFailure(name, L.Get("Miss.Wb.NoFile")));
+                                continue;
+                            }
 
-                        ResourceCheck check = ResourceValidator.Validate(kind, file);
-                        if (!check.Ok)
+                            ResourceCheck check = ResourceValidator.Validate(kind, file);
+                            if (!check.Ok)
+                            {
+                                failed.Add(new ImportFailure(name, check.Error ?? L.Get("Lib.StructureFail")));
+                                continue;
+                            }
+
+                            File.Copy(file, UniquePath(folder, name), overwrite: false);
+                            imported++;
+                        }
+                        catch (Exception ex)
                         {
-                            failed.Add(new ImportFailure(name, check.Error ?? L.Get("Lib.StructureFail")));
-                            continue;
+                            failed.Add(new ImportFailure(name, ex.Message));
                         }
-
-                        File.Copy(file, UniquePath(folder, name), overwrite: false);
-                        imported++;
                     }
 
                     return new ImportReport(imported, failed, null);
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                catch (Exception ex)
                 {
+                    // 兜底：目录建不出来这类整批失败，仍然按「报告」返回，不抛给调用方
                     return new ImportReport(imported, failed, ex.Message);
                 }
             });

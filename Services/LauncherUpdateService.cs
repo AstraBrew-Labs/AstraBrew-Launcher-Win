@@ -106,10 +106,17 @@ namespace AstraBrew_Launcher.Services
         private static string UpdateRoot => Path.Combine(DataRoot, "update");
 
         /// <summary>
-        /// 当前这份是不是「MSI 装出来的」：装到 <c>%LocalAppData%\Programs\AstraBrew Launcher</c>。
-        /// 安装版用 setup.exe 升级（走 MSI，ARP 记录与快捷方式一并更新），免安装版直接覆盖文件。
+        /// 当前这份是不是「MSI 装出来的」。
+        ///
+        /// 判据有两层，缺一不可：
+        /// · 注册表 <c>HKCU\Software\AstraBrew Labs\AstraBrew Launcher\InstallLocation</c>
+        ///   （安装向导写入，all-users 装到 Program Files 时也写这里）；
+        /// · 老行为兜底：<c>%LocalAppData%\Programs\AstraBrew Launcher</c>。
+        ///
+        /// 以前只认后者，于是「为所有用户安装」的机器会被当成便携版，
+        /// 更新时去改名 <c>C:\Program Files\...</c>——必然失败。
         /// </summary>
-        public static bool IsInstalledLayout
+        public static bool IsMsiLayout
         {
             get
             {
@@ -121,12 +128,40 @@ namespace AstraBrew_Launcher.Services
                         return false;
                     }
 
+                    string exeDir = (Path.GetDirectoryName(exe) ?? string.Empty)
+                        .TrimEnd(Path.DirectorySeparatorChar);
+
+                    if (exeDir.Length == 0)
+                    {
+                        return false;
+                    }
+
+                    try
+                    {
+                        using Microsoft.Win32.RegistryKey? key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                            @"Software\AstraBrew Labs\AstraBrew Launcher");
+
+                        if (key?.GetValue("InstallLocation") is string location
+                            && location.Length > 0
+                            && string.Equals(
+                                location.TrimEnd(Path.DirectorySeparatorChar),
+                                exeDir,
+                                StringComparison.OrdinalIgnoreCase))
+                        {
+                            return true;
+                        }
+                    }
+                    catch
+                    {
+                        // 注册表读不了就继续走路径判断
+                    }
+
                     string expected = Path.Combine(
                         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                         "Programs",
                         "AstraBrew Launcher");
 
-                    return exe.StartsWith(
+                    return exeDir.StartsWith(
                         expected.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,
                         StringComparison.OrdinalIgnoreCase);
                 }
@@ -136,6 +171,9 @@ namespace AstraBrew_Launcher.Services
                 }
             }
         }
+
+        /// <summary>旧名保留：语义就是「走 MSI 那条升级路」。</summary>
+        public static bool IsInstalledLayout => IsMsiLayout;
 
         // ==================== 检测 ====================
 
@@ -521,10 +559,163 @@ namespace AstraBrew_Launcher.Services
 
                 string exe = ExePath;
                 string targetDir = (Path.GetDirectoryName(exe) ?? AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar);
-                string scriptPath;
-                string arguments;
+                bool installerMode = IsMsiLayout && packagePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
 
-                if (IsInstalledLayout && packagePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                // 有独立的更新器就走它：只有它能在那段「启动器已退出、文件正在被换」的空窗里
+                // 显示进度窗口，也只有它会在新版窗口出来后自己关掉。
+                string? updater = TryPrepareUpdater(versionDir);
+
+                if (updater is not null && UpdaterCompatible(updater))
+                {
+                    // 便携版的解压留在主程序里做（下载完立刻解，用户等这一小段是看得见进度的）；
+                    // 更新器只负责「等退出 → 改名交换 → 启动新版」，那一段才需要独立窗口。
+                    if (!installerMode)
+                    {
+                        PreparePortableStaging(packagePath, targetDir, exe);
+                    }
+
+                    var startInfo = new ProcessStartInfo(updater)
+                    {
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        WorkingDirectory = versionDir,
+                    };
+
+                    startInfo.ArgumentList.Add("--protocol");
+                    startInfo.ArgumentList.Add("1");
+                    startInfo.ArgumentList.Add("--pid");
+                    startInfo.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    startInfo.ArgumentList.Add("--mode");
+                    startInfo.ArgumentList.Add(installerMode ? "installer" : "portable");
+                    startInfo.ArgumentList.Add("--package");
+                    startInfo.ArgumentList.Add(packagePath);
+                    startInfo.ArgumentList.Add("--target");
+                    startInfo.ArgumentList.Add(targetDir);
+                    startInfo.ArgumentList.Add("--exe");
+                    startInfo.ArgumentList.Add(exe);
+                    startInfo.ArgumentList.Add("--version");
+                    startInfo.ArgumentList.Add(release.DisplayVersion);
+                    startInfo.ArgumentList.Add("--lang");
+                    startInfo.ArgumentList.Add(L.CurrentTag == LanguageResolver.Chinese ? "zh-CN" : "en-US");
+
+                    Process.Start(startInfo);
+                    RuntimeLog.Info($"update: updater started ({updater})");
+                    return true;
+                }
+
+                // 没有更新器（旧包、被删、或 probe 不认参数）：完整回退到原来的 PowerShell 链路
+                RuntimeLog.Info("update: updater unavailable, falling back to powershell");
+                return BeginInstallLegacy(packagePath, release, installerMode, targetDir, exe, versionDir, out error);
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+
+        /// <summary>把随包分发的更新器复制到版本目录再运行——便携版要整目录改名，不能从程序目录里跑它。</summary>
+        private static string? TryPrepareUpdater(string versionDir)
+        {
+            try
+            {
+                string source = Path.Combine(AppContext.BaseDirectory, "AstraBrewLauncher.Updater.exe");
+                if (!File.Exists(source))
+                {
+                    return null;
+                }
+
+                string destination = Path.Combine(versionDir, "AstraBrewLauncher.Updater.exe");
+                File.Copy(source, destination, overwrite: true);
+                return destination;
+            }
+            catch (Exception ex)
+            {
+                RuntimeLog.Info($"update: cannot stage updater ({ex.GetType().Name}: {ex.Message})");
+                return null;
+            }
+        }
+
+        /// <summary>问一句「这个更新器认不认 protocol 1」，不认就别用（老版本参数可能不同）。</summary>
+        private static bool UpdaterCompatible(string updater)
+        {
+            try
+            {
+                var startInfo = new ProcessStartInfo(updater)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WorkingDirectory = Path.GetDirectoryName(updater) ?? AppContext.BaseDirectory,
+                };
+
+                startInfo.ArgumentList.Add("--probe");
+                startInfo.ArgumentList.Add("--protocol");
+                startInfo.ArgumentList.Add("1");
+
+                using Process? probe = Process.Start(startInfo);
+                if (probe is null)
+                {
+                    return false;
+                }
+
+                if (!probe.WaitForExit(3000))
+                {
+                    try
+                    {
+                        probe.Kill(entireProcessTree: true);
+                    }
+                    catch
+                    {
+                        // ignore
+                    }
+
+                    return false;
+                }
+
+                return probe.ExitCode == 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>便携版：清掉上次的 .new，把新包解到程序目录旁边，并确认里面有同名 exe。</summary>
+        private static void PreparePortableStaging(string packagePath, string targetDir, string exe)
+        {
+            string stagingDir = targetDir + ".new";
+
+            if (Directory.Exists(stagingDir))
+            {
+                Directory.Delete(stagingDir, recursive: true);
+            }
+
+            System.IO.Compression.ZipFile.ExtractToDirectory(packagePath, stagingDir);
+
+            string stagedExe = Path.Combine(stagingDir, Path.GetFileName(exe));
+            if (!File.Exists(stagedExe))
+            {
+                throw new IOException(L.Get("Update.Error.NoAsset"));
+            }
+        }
+
+        /// <summary>原来的实现：写一个隐藏的 PowerShell 脚本去换文件/跑安装。仅在没有更新器时使用。</summary>
+        private static bool BeginInstallLegacy(
+            string packagePath,
+            LauncherRelease release,
+            bool installerMode,
+            string targetDir,
+            string exe,
+            string versionDir,
+            out string error)
+        {
+            error = string.Empty;
+
+            try
+            {
+                string scriptPath;
+
+                if (installerMode)
                 {
                     // 安装版：直接跑安装包，让 MSI 处理文件、快捷方式与卸载记录
                     scriptPath = WriteInstallerScript(versionDir, packagePath, exe, Environment.ProcessId);
@@ -532,24 +723,11 @@ namespace AstraBrew_Launcher.Services
                 else
                 {
                     // 解压到程序目录旁边：同卷，脚本里直接改名就能换过去，不用再复制一遍 300 MB
-                    string stagingDir = targetDir + ".new";
-                    if (Directory.Exists(stagingDir))
-                    {
-                        Directory.Delete(stagingDir, recursive: true);
-                    }
-
-                    System.IO.Compression.ZipFile.ExtractToDirectory(packagePath, stagingDir);
-
-                    string stagedExe = Path.Combine(stagingDir, Path.GetFileName(exe));
-                    if (!File.Exists(stagedExe))
-                    {
-                        throw new IOException(L.Get("Update.Error.NoAsset"));
-                    }
-
-                    scriptPath = WritePortableScript(versionDir, stagingDir, targetDir, exe, Environment.ProcessId);
+                    PreparePortableStaging(packagePath, targetDir, exe);
+                    scriptPath = WritePortableScript(versionDir, targetDir + ".new", targetDir, exe, Environment.ProcessId);
                 }
 
-                arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{scriptPath}\"";
+                string arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{scriptPath}\"";
 
                 // 覆盖安装要跑一段 PowerShell：交给 ShellRunner 挑可用的宿主
                 // （Win10 上通常只有 5.1，没有 pwsh 7），窗口策略也由它统一处理。
@@ -687,6 +865,14 @@ namespace AstraBrew_Launcher.Services
         /// </summary>
         public static void CleanupStaging()
         {
+            // 更新器还在跑：它可能正握着 update\<版本>\ 里的文件，或正在做 .old / .new 的改名。
+            // 这时候清理会把「正在进行的更新」连人带活一起干掉，留给下次启动收尾即可。
+            if (UpdateGate.IsUpdating)
+            {
+                RuntimeLog.Info("cleanup skipped: updater is running");
+                return;
+            }
+
             try
             {
                 if (Directory.Exists(UpdateRoot))

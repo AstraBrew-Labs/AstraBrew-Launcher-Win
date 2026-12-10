@@ -3222,6 +3222,12 @@
   <data name="Res.Notify.DirNotWritable" xml:space="preserve">
     <value>目录不可写</value>
   </data>
+  <data name="Res.Notify.PickerFail" xml:space="preserve">
+    <value>打开文件选择器失败</value>
+  </data>
+  <data name="Res.Notify.RescanFail" xml:space="preserve">
+    <value>重新扫描失败</value>
+  </data>
   <data name="Res.Notify.ImportFail" xml:space="preserve">
     <value>导入失败</value>
   </data>
@@ -6882,6 +6888,24 @@
   </data>
   <data name="Shell.Boot.Loading" xml:space="preserve">
     <value>正在加载…</value>
+  </data>
+  <data name="Shell.Nav.NeedAnyInstance" xml:space="preserve">
+    <value>先装好一个酒馆实例，才能管理这里的资源</value>
+  </data>
+  <data name="Dashboard.Version.NeedInstance" xml:space="preserve">
+    <value>先装好一个酒馆实例，才能切换版本</value>
+  </data>
+  <data name="Dashboard.Scope.NeedConfig" xml:space="preserve">
+    <value>先到「酒馆配置」生成一份配置，才能改服务模式</value>
+  </data>
+  <data name="Settings.Scope.NeedConfig" xml:space="preserve">
+    <value>先到「酒馆配置」生成一份配置，才能改绑定范围</value>
+  </data>
+  <data name="Dashboard.Mode.NeedConfig" xml:space="preserve">
+    <value>先到「酒馆配置」生成一份配置，才能改启动方式</value>
+  </data>
+  <data name="Settings.StartMode.NeedConfig" xml:space="preserve">
+    <value>先到「酒馆配置」生成一份配置，才能改默认启动方式</value>
   </data>
   <data name="Shell.Nav.NeedInstance" xml:space="preserve">
     <value>先安装或修复酒馆实例，然后才能使用这里</value>

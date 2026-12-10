@@ -377,6 +377,54 @@ namespace AstraBrew_Launcher.Views
             SyncOpenTavernAction();
 
             ApplyBrowserAvailability();
+            ApplyPrerequisiteState();
+        }
+
+        /// <summary>
+        /// 版本切换与启动模式的前置条件。
+        ///
+        /// · 一个能跑的酒馆都没有时，「切换版本」列表里只有「未安装」那一项，
+        ///   点了也只会弹依赖缺失——不如直接灰掉，让用户先去版本管理装一个。
+        /// · 没有 config.yaml 时切启动模式是空操作：模式本身只写 settings.toml，
+        ///   但服务器模式要往配置里写白名单，文件不在就什么也没写进去，
+        ///   用户却以为「已经开了局域网/公网」。先让他去配置页生成一份再改。
+        /// </summary>
+        private void ApplyPrerequisiteState()
+        {
+            if (NormalModeRadio is null || VersionCombo is null)
+            {
+                return;
+            }
+
+            bool hasInstance = TavernInstances.AnyRunnable;
+            bool hasConfig = GlobalTavernConfig.HasGlobalConfig;
+
+            VersionCombo.IsEnabled = hasInstance;
+            ToolTipService.SetToolTip(
+                VersionCombo,
+                hasInstance ? null : L.Get("Dashboard.Version.NeedInstance"));
+
+            NormalModeRadio.IsEnabled = hasConfig;
+            DesktopModeRadio.IsEnabled = hasConfig;
+            ServerModeRadio.IsEnabled = hasConfig;
+
+            string? modeTip = hasConfig ? null : L.Get("Dashboard.Mode.NeedConfig");
+            ToolTipService.SetToolTip(NormalModeRadio, modeTip);
+            ToolTipService.SetToolTip(DesktopModeRadio, modeTip);
+            ToolTipService.SetToolTip(ServerModeRadio, modeTip);
+
+            // 服务模式（局域网 / 互联网）是启动方式的下级，但同样写 config.yaml 的 listen：
+            // 文件不在时 SetScope 只是把值塞进 settings.toml，酒馆读不到白名单，
+            // 用户却以为「局域网/公网已经放开了」。和启动方式一起禁。
+            if (LanRadio is not null && WanRadio is not null)
+            {
+                string? scopeTip = hasConfig ? null : L.Get("Dashboard.Scope.NeedConfig");
+
+                LanRadio.IsEnabled = hasConfig;
+                WanRadio.IsEnabled = hasConfig;
+                ToolTipService.SetToolTip(LanRadio, scopeTip);
+                ToolTipService.SetToolTip(WanRadio, scopeTip);
+            }
         }
 
         /// <summary>
@@ -846,6 +894,17 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
+            // 没有配置文件时不许改服务模式：控件已经灰了，这里兜住
+            // 「灰掉之前就已经点下去」以及键盘、程序化赋值这些路径——弹回原来的选中项。
+            if (!GlobalTavernConfig.HasGlobalConfig)
+            {
+                _syncing = true;
+                LanRadio.IsChecked = TavernSettings.Scope == ServiceScope.Lan;
+                WanRadio.IsChecked = TavernSettings.Scope == ServiceScope.Wan;
+                _syncing = false;
+                return;
+            }
+
             // 写文件这一步收在 TavernSettings.SetScope 里，
             // 与「设置 → 服务范围」走同一条路，两边不会再各写各的。
             // 值真的变了它会发 Changed，由 Shared_Changed 统一刷新地址——
@@ -1075,33 +1134,27 @@ namespace AstraBrew_Launcher.Views
             string root = TavernRuntime.ResolveDataRoot();
             string target = Path.Combine(root, "default-user", "characters");
 
-            IReadOnlyList<StorageFile> files;
+            string[]? picked;
 
             try
             {
-                var picker = new FileOpenPicker
-                {
-                    SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
-                    ViewMode = PickerViewMode.Thumbnail,
-                };
-
-                picker.FileTypeFilter.Add(".png");
-                picker.FileTypeFilter.Add(".json");
-
-                if (App.MainWindow is not null)
-                {
-                    InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.MainWindow));
-                }
-
-                files = await picker.PickMultipleFilesAsync();
+                // WinRT 的 FileOpenPicker 在未打包应用里会 E_FAIL / 挂起，统一走 Win32 对话框
+                picked = FilePicker.PickFiles(
+                    App.MainWindow is null ? IntPtr.Zero : WindowNative.GetWindowHandle(App.MainWindow),
+                    null,
+                    "角色卡 (*.png;*.json)\0*.png;*.json\0所有文件 (*.*)\0*.*\0\0",
+                    multiple: true);
             }
             catch (Exception ex)
             {
+                RuntimeLog.Error(
+                    $"dash.import picker failed: {ex.GetType().Name} " +
+                    $"0x{ex.HResult:X8} {ex.Message}");
                 AppNotify.Error(L.Get("Dash.PickerFail.Title"), ex.Message);
                 return;
             }
 
-            if (files.Count == 0)
+            if (picked is null || picked.Length == 0)
             {
                 return;
             }
@@ -1119,11 +1172,11 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
-            foreach (StorageFile file in files)
+            foreach (string source in picked)
             {
                 try
                 {
-                    File.Copy(file.Path, UniquePath(target, file.Name), overwrite: false);
+                    File.Copy(source, UniquePath(target, Path.GetFileName(source)), overwrite: false);
                     copied++;
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -1142,7 +1195,7 @@ namespace AstraBrew_Launcher.Views
                 L.F("Dash.ImportOk.Title", copied),
                 firstError is null
                     ? L.Get("Dash.ImportOk.Body")
-                    : L.F("Dash.Import.Partial", files.Count - copied, firstError));
+                    : L.F("Dash.Import.Partial", picked.Length - copied, firstError));
 
             await RefreshMetricsAsync(force: true);
         }
