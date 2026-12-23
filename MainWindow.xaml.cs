@@ -79,6 +79,7 @@ namespace AstraBrew_Launcher
             TavernInstances.Changed += OnInstancesChanged;
             ApplyInstanceChip();
             ApplyChannelBadge();
+            ApplyAdminBadge();
 
             // 全局消息：页面只管投递「装好了 / 装失败了」，弹出的位置与样式由窗口统一决定
             AppNotify.Raised += OnNotifyRaised;
@@ -741,6 +742,32 @@ namespace AstraBrew_Launcher
         }
 
         /// <summary>
+        /// 启动器是否以管理员身份运行：是就在标题栏挂「管理员」标记。
+        /// 权限是进程启动时就定死的，运行期不会变，所以只在建窗口与换语言刷新时设置。
+        /// </summary>
+        private void ApplyAdminBadge()
+        {
+            if (AdminBadge is null || AdminBadgeText is null)
+            {
+                return;
+            }
+
+            if (!Elevation.IsElevated)
+            {
+                AdminBadge.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            const byte r = 0xF0;
+            const byte g = 0x9F;
+            const byte b = 0x1A;
+
+            AdminBadgeText.Foreground = new SolidColorBrush(Color.FromArgb(0xFF, r, g, b));
+            AdminBadge.Background = new SolidColorBrush(Color.FromArgb(0x38, r, g, b));
+            AdminBadge.Visibility = Visibility.Visible;
+        }
+
+        /// <summary>
         /// 换语言后刷新标题栏里**由代码写进去**的文案（XAML 里的 loc:Loc.* 由 Loc.RefreshAll 负责）。
         /// 实例胶囊、渠道标记的提示都在这里重取，否则切完语言它们还挂着旧语言的字。
         /// </summary>
@@ -748,6 +775,7 @@ namespace AstraBrew_Launcher
         {
             ApplyInstanceChip();
             ApplyChannelBadge();
+            ApplyAdminBadge();
         }
 
         private void SetupWindow()

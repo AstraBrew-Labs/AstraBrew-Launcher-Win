@@ -17,6 +17,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.Foundation;
 using Windows.Storage;
 using Windows.Storage.FileProperties;
 using Windows.Storage.Pickers;
@@ -116,6 +117,9 @@ namespace AstraBrew_Launcher.Views
         /// </summary>
         private bool _sync = true;
 
+        /// <summary>数据目录迁移进行中：拦住重复点击与二次弹窗。</summary>
+        private bool _changingDataDir;
+
         /// <summary>终端下拉的选项（显示名随本机装了哪种 PowerShell 变化）。</summary>
         private List<TerminalOption> _terminalOptions = new();
 
@@ -150,11 +154,15 @@ namespace AstraBrew_Launcher.Views
             // 语言是实时切换的：换完由 LanguageSwitch 发一条通知，本页把自定控件的文案刷一遍
             LanguageSwitch.LanguageChanged += OnLanguageChanged;
 
+            // 酒馆运行 / 停止时实时刷新「更改存放目录」按钮：跑着就置灰，不让用户点进确认流程
+            TavernRuntime.Changed += OnRuntimeStateChanged;
+
             Unloaded += (_, _) =>
             {
                 LauncherSettings.Changed -= OnSettingsChanged;
                 SettingsStore.Saved -= OnSettingsSaved;
                 LanguageSwitch.LanguageChanged -= OnLanguageChanged;
+                TavernRuntime.Changed -= OnRuntimeStateChanged;
             };
 
             // 每次进页面重新探测一遍：可能刚在别的页面装完东西，也可能是后台装完回来的
@@ -166,6 +174,7 @@ namespace AstraBrew_Launcher.Views
             // XAML 里的「已保存」只是设计时占位：首帧就得是当前语言
             SaveStateText.Text = L.Get("Settings.Save.Saved");
             RefreshPickerLabels();
+            UpdateDataDirGuard();
         }
 
         /// <summary>
@@ -207,6 +216,7 @@ namespace AstraBrew_Launcher.Views
             ApplyRuntimeSummary();
             UpdateChannelUi();
             UpdateProxyUi();
+            UpdateDataDirGuard();
         }
 
         private bool IsLight => ActualTheme == ElementTheme.Light;
@@ -268,8 +278,8 @@ namespace AstraBrew_Launcher.Views
                 BackgroundSwitch.IsOn = LauncherSettings.AllowBackground;
 
                 DataLocationPicker.SelectedIndex = (int)LauncherSettings.DataLocation;
-                // 显示的是酒馆真正在用的那层目录（配置所在目录），不是另存的一份偏好值
-                ShowPath(GlobalDataPathText, GlobalTavernConfig.GlobalDataRoot);
+                // 默认数据存放目录的根：注册表统一管理整个启动器根目录（内置环境、内置酒馆、data、logs…）
+                ShowPath(DataDirPathText, AppPaths.RoamingRoot);
 
                 StartupCommandSwitch.IsOn = LauncherSettings.ShowStartupCommand;
 
@@ -463,8 +473,8 @@ namespace AstraBrew_Launcher.Views
             SetShown(DividerAfterCpu, !simple);
             SetShown(DividerBeforeDataLocation, !simple);
             SetShown(DataLocationRow, !simple);
-            SetShown(DividerBeforeGlobalData, !simple);
-            SetShown(GlobalDataRow, !simple);
+            SetShown(DividerBeforeDataDir, !simple);
+            SetShown(DefaultDataDirRow, !simple);
 
             // 整组收起：控制台与日志都是排错用的，小白版不需要
             SetShown(ConsoleSection, !simple);
@@ -613,6 +623,7 @@ namespace AstraBrew_Launcher.Views
 
         private async void OnPageLoaded(object sender, RoutedEventArgs e)
         {
+            UpdateDataDirGuard();
             await RefreshEnvironmentAsync(force: true);
             ApplyPendingAnchor();
 
@@ -1907,7 +1918,7 @@ namespace AstraBrew_Launcher.Views
 
         private async void PickExportPath_Click(object sender, RoutedEventArgs e)
         {
-            var folder = await PickFolderAsync();
+            var folder = await PickFolderAsync(L.Get("Settings.Row.ExportPath.Title"));
             if (folder is null)
             {
                 return;
@@ -1921,8 +1932,535 @@ namespace AstraBrew_Launcher.Views
         private void OpenExportPath_Click(object sender, RoutedEventArgs e) =>
             RevealInExplorer(Expand(LauncherSettings.ExportPath));
 
-        private void OpenGlobalDataPath_Click(object sender, RoutedEventArgs e) =>
-            RevealInExplorer(GlobalTavernConfig.GlobalDataRoot);
+        // ==================== 默认数据存放目录 ====================
+
+        private void OnRuntimeStateChanged(object? sender, EventArgs e) => UpdateDataDirGuard();
+
+        /// <summary>
+        /// 酒馆进程还在跑（或正被 PM2 托管 / 状态切换中）时，「更改」按钮直接置灰并给出原因，
+        /// 不让用户点进确认弹窗才发现改不了。
+        /// </summary>
+        private void UpdateDataDirGuard()
+        {
+            bool locked = _changingDataDir || IsDataDirLocked();
+            PickDataDirButton.IsEnabled = !locked;
+            ToolTipService.SetToolTip(PickDataDirButton, locked ? L.Get("DataDir.Notify.Running.Body") : null);
+        }
+
+        /// <summary>
+        /// 数据目录能不能改：运行中 / 启停中 / 有残留进程 / PM2 托管都算占用，
+        /// 这时动目录会把正在读写的酒馆数据文件撕裂。
+        /// </summary>
+        private static bool IsDataDirLocked()
+        {
+            TavernProcessState state = TavernRuntime.State;
+            return state.IsRunning || state.IsBusy || state.HasProcess || state.ManagedByPm2;
+        }
+
+        private async void PickDataDir_Click(object sender, RoutedEventArgs e)
+        {
+            if (_changingDataDir)
+            {
+                return;
+            }
+
+            // 按钮已置灰；这里再拦一道，防「刚点开始就被置灰」与程序化触发漏网
+            if (IsDataDirLocked())
+            {
+                UpdateDataDirGuard();
+                AppNotify.Warning(
+                    L.Get("DataDir.Notify.Running.Title"),
+                    L.Get("DataDir.Notify.Running.Body"));
+                return;
+            }
+
+            string? picked = await PickFolderAsync(L.Get("Settings.Row.DataDir.PickTitle"));
+            if (string.IsNullOrWhiteSpace(picked))
+            {
+                return;
+            }
+
+            string oldRoot = AppPaths.RoamingRoot;
+            string newRoot;
+            try
+            {
+                newRoot = AppPaths.NormalizePath(picked);
+            }
+            catch (Exception ex)
+            {
+                AppNotify.Error(L.Get("DataDir.Notify.Failed.Title"), ex.Message);
+                return;
+            }
+
+            if (DataDirMigration.IsSame(newRoot, oldRoot))
+            {
+                return;
+            }
+
+            if (DataDirMigration.IsNested(newRoot, oldRoot) || DataDirMigration.IsNested(oldRoot, newRoot))
+            {
+                AppNotify.Warning(
+                    L.Get("DataDir.Notify.Nested.Title"),
+                    L.Get("DataDir.Notify.Nested.Body"));
+                return;
+            }
+
+            // 选文件夹期间用户可能把酒馆启动起来了，落盘前再核对一遍
+            if (IsDataDirLocked())
+            {
+                UpdateDataDirGuard();
+                AppNotify.Warning(
+                    L.Get("DataDir.Notify.Running.Title"),
+                    L.Get("DataDir.Notify.Running.Body"));
+                return;
+            }
+
+            // 旧目录有数据、新目录也已经有东西：搬过去会覆盖/冲突，先让用户选空目录
+            if (DataDirMigration.HasEntries(oldRoot) && DataDirMigration.HasEntries(newRoot))
+            {
+                AppNotify.Warning(
+                    L.Get("DataDir.Notify.NotEmpty.Title"),
+                    L.Get("DataDir.Notify.NotEmpty.Body"));
+                return;
+            }
+
+            if (!await ConfirmDataDirMoveAsync(oldRoot, newRoot))
+            {
+                return;
+            }
+
+            _changingDataDir = true;
+            UpdateDataDirGuard();
+            try
+            {
+                // 目标位置需要管理员权限时以 UAC 拉起无界面助手搬文件（主进程不退出，轮询进度）；
+                // 有写权限就在后台线程直接搬，进度弹窗实时刷新。
+                await MigrateDataDirAsync(oldRoot, newRoot);
+            }
+            finally
+            {
+                _changingDataDir = false;
+                UpdateDataDirGuard();
+            }
+        }
+
+        /// <summary>一次迁移的结果分类：成功 / UAC 取消 / 失败（已回滚）/ 数据已搬但注册表写不进。</summary>
+        private sealed record DataDirMoveResult(string Kind, string? Detail);
+
+        /// <summary>
+        /// 显示进度弹窗并在其中完成整条迁移链路：暂停落盘 → 搬数据 → 写注册表 → 恢复并刷新界面。
+        /// 启动器全程不退出；结束后按结果弹成功 / 失败 / 取消提示。
+        /// </summary>
+        private async Task MigrateDataDirAsync(string oldRoot, string newRoot)
+        {
+            bool elevate = !Elevation.IsElevated && DataDirMigration.NeedsElevation(newRoot);
+
+            var accent = Color.FromArgb(0xFF, 0x2B, 0x88, 0xD8);
+            var (dialog, body, footer) = CreateShell(
+                "\uE8B7",
+                accent,
+                L.Get("DataDir.Progress.Title"),
+                L.Get("DataDir.Progress.Subtitle"),
+                560);
+            footer.Visibility = Visibility.Collapsed;
+
+            // 迁移中不许用 Esc / 关窗把进度弹窗关掉：搬一半停住会把数据留在两个位置
+            dialog.KeyboardAccelerators.Clear();
+            bool moveFinished = false;
+            dialog.Closing += (_, args) => args.Cancel = !moveFinished;
+
+            var phaseText = new TextBlock
+            {
+                Text = L.Get("DataDir.Progress.Preparing"),
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            };
+
+            var percentText = new TextBlock
+            {
+                Text = "0%",
+                FontSize = 12,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = Secondary(),
+            };
+
+            var head = new Grid();
+            head.Children.Add(phaseText);
+            head.Children.Add(percentText);
+
+            var bar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 4, Value = 0 };
+
+            void ApplyProgress(MoveProgress progress)
+            {
+                double value = Math.Clamp(progress.Percent, 0, 100);
+                if (value > bar.Value)
+                {
+                    bar.Value = value;
+                }
+
+                percentText.Text = $"{bar.Value:0}%";
+                phaseText.Text = string.IsNullOrEmpty(progress.Item)
+                    ? L.Get("DataDir.Progress.Finishing")
+                    : L.F("DataDir.Progress.Item", progress.Item);
+            }
+
+            body.Children.Add(head);
+            body.Children.Add(bar);
+
+            // 进度弹窗没有取消按钮：搬到一半停下会把数据留在两个位置（真失败会自动回滚）
+            DataDirMoveResult? result = null;
+
+            dialog.Opened += async (_, _) =>
+            {
+                try
+                {
+                    result = await RunDataDirMoveAsync(oldRoot, newRoot, elevate, ApplyProgress);
+                }
+                catch (Exception ex)
+                {
+                    result = new DataDirMoveResult("failed", ex.Message);
+                }
+                finally
+                {
+                    moveFinished = true;
+                    dialog.Hide();
+                }
+            };
+
+            await dialog.ShowAsync();
+
+            result ??= new DataDirMoveResult("failed", L.Get("DataDir.MoveError.Generic"));
+
+            switch (result.Kind)
+            {
+                case "ok":
+                    await ShowDataDirDoneAsync(adminRequired: false);
+                    break;
+
+                case "ok-admin":
+                    // 新目录只有管理员能写：数据已搬好，但当前非提权进程写不进去，需要提权重开
+                    await ShowDataDirDoneAsync(adminRequired: true);
+                    RelaunchElevated();
+                    break;
+
+                case "canceled":
+                    AppNotify.Warning(
+                        L.Get("DataDir.Notify.Canceled.Title"),
+                        L.Get("DataDir.Notify.Canceled.Body"));
+                    break;
+
+                case "registry":
+                    AppNotify.Error(
+                        L.Get("DataDir.Notify.RegistryFail.Title"),
+                        result.Detail ?? string.Empty);
+                    break;
+
+                default:
+                    await ShowDataDirErrorAsync(result.Detail ?? L.Get("DataDir.MoveError.Generic"));
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// 迁移本体（在进度弹窗打开期间执行）：
+        /// 刷盘并暂停日志与设置写入 → 搬文件（本地后台线程 / 提权助手轮询进度）→
+        /// 写注册表（失败则搬回旧位置）→ 恢复落盘、刷新路径缓存与页面显示。
+        /// </summary>
+        private async Task<DataDirMoveResult> RunDataDirMoveAsync(
+            string oldRoot,
+            string newRoot,
+            bool elevate,
+            Action<MoveProgress> report)
+        {
+            // 先把当前设置完整刷到旧位置（搬的就是这一刻的数据），再暂停所有落盘：
+            // 旧根目录里不能再有被本进程占着的日志 / 设置文件
+            SettingsStore.SaveNow();
+            SettingsStore.Suspend();
+            RuntimeLog.Suspend();
+
+            string progressFile = Path.Combine(AppPaths.TempRoot, $"data-move-{Environment.ProcessId}.progress");
+            string resultFile = Path.Combine(AppPaths.TempRoot, $"data-move-{Environment.ProcessId}.result");
+            TryDeleteFile(progressFile);
+            TryDeleteFile(resultFile);
+
+            bool moved = false;
+            bool canceled = false;
+            string? error = null;
+
+            try
+            {
+                if (elevate)
+                {
+                    Directory.CreateDirectory(AppPaths.TempRoot);
+                    var (process, uacCanceled, startError) =
+                        DataDirMigration.StartElevatedHelper(oldRoot, newRoot, progressFile, resultFile);
+
+                    if (uacCanceled)
+                    {
+                        canceled = true;
+                    }
+                    else if (process is null)
+                    {
+                        error = startError;
+                    }
+                    else
+                    {
+                        using (process)
+                        {
+                            // 助手每 80ms 左右刷新一次进度文件；这里 120ms 轮询并更新界面
+                            while (!process.HasExited)
+                            {
+                                if (DataDirMigration.ReadProgressFile(progressFile) is { } progress)
+                                {
+                                    report(progress);
+                                }
+
+                                await Task.Delay(120);
+                            }
+
+                            if (DataDirMigration.ReadProgressFile(progressFile) is { } last)
+                            {
+                                report(last);
+                            }
+
+                            if (process.ExitCode == 0)
+                            {
+                                moved = true;
+                            }
+                            else
+                            {
+                                error = ReadResultFile(resultFile);
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    // 后台线程搬，进度投递回 UI 线程
+                    await Task.Run(() => DataDirMigration.MoveContents(
+                        oldRoot,
+                        newRoot,
+                        progress => DispatcherQueue.TryEnqueue(() => report(progress))));
+                    moved = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+            }
+            finally
+            {
+                TryDeleteFile(progressFile);
+                TryDeleteFile(resultFile);
+            }
+
+            if (!moved)
+            {
+                SettingsStore.Resume();
+                RuntimeLog.Resume();
+                return canceled
+                    ? new DataDirMoveResult("canceled", null)
+                    : new DataDirMoveResult("failed", error ?? L.Get("DataDir.MoveError.Generic"));
+            }
+
+            // 数据已在新位置：写注册表才是「生效」的那一刻；写不进去就把数据搬回旧位置
+            try
+            {
+                AppPaths.WriteRoot(newRoot);
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    DataDirMigration.MoveContents(newRoot, oldRoot);
+                    SettingsStore.Resume();
+                    RuntimeLog.Resume();
+                    return new DataDirMoveResult("failed", ex.Message);
+                }
+                catch (Exception)
+                {
+                    // 回滚也失败：数据留在新位置，但注册表没改，只能如实提示
+                    SettingsStore.Resume();
+                    RuntimeLog.Resume();
+                    return new DataDirMoveResult(
+                        "registry",
+                        L.F("DataDir.Notify.RegistryFail.Body", newRoot, ex.Message));
+                }
+            }
+
+            // 生效：恢复落盘，让日志与设置按新的根目录重新打开
+            SettingsStore.Resume();
+            RuntimeLog.Resume();
+            RuntimeLog.Info($"data root changed: {oldRoot} -> {newRoot}");
+
+            // 依赖旧路径的缓存与界面
+            try
+            {
+                TavernSettings.ReloadFromActiveConfig();
+            }
+            catch (Exception ex)
+            {
+                RuntimeLog.Warn($"reload tavern config after data move failed: {ex.Message}");
+            }
+
+            ShowPath(DataDirPathText, AppPaths.RoamingRoot);
+            ToolTipService.SetToolTip(SavePill, L.F("Setp.SaveTip", Environment.NewLine, SettingsStore.FilePath));
+            report(new MoveProgress(100, string.Empty));
+
+            return new DataDirMoveResult(elevate ? "ok-admin" : "ok", null);
+        }
+
+        private async Task ShowDataDirDoneAsync(bool adminRequired)
+        {
+            var accent = Color.FromArgb(0xFF, 0x2B, 0x88, 0xD8);
+            var (dialog, body, footer) = CreateShell(
+                "\uE8B7",
+                accent,
+                L.Get("DataDir.Done.Title"),
+                adminRequired ? L.Get("DataDir.Done.AdminSubtitle") : L.Get("DataDir.Done.Subtitle"),
+                560);
+
+            body.Children.Add(new TextBlock
+            {
+                Text = adminRequired
+                    ? L.F("DataDir.Done.AdminBody", AppPaths.RoamingRoot)
+                    : L.F("DataDir.Done.Body", AppPaths.RoamingRoot),
+                FontSize = 13,
+                LineHeight = 20,
+                TextWrapping = TextWrapping.Wrap,
+            });
+
+            Button ok = ShellButton(
+                adminRequired ? L.Get("DataDir.Done.RestartAdmin") : L.Get("Setp.DoneButton"),
+                accent: true);
+            ok.Click += (_, _) => dialog.Hide();
+            footer.Children.Add(ok);
+
+            await dialog.ShowAsync();
+        }
+
+        /// <summary>新目录只有管理员能写：以管理员身份重新拉起启动器，本进程退出（数据已迁移完成）。</summary>
+        private static void RelaunchElevated()
+        {
+            try
+            {
+                string exePath = Environment.ProcessPath
+                    ?? Path.Combine(AppContext.BaseDirectory, "AstraBrew Launcher.exe");
+
+                Process.Start(new ProcessStartInfo(exePath)
+                {
+                    UseShellExecute = true,
+                    Verb = "runas",
+                    WorkingDirectory = AppContext.BaseDirectory,
+                });
+
+                Application.Current.Exit();
+            }
+            catch (Exception)
+            {
+                AppNotify.Warning(
+                    L.Get("DataDir.RelaunchAdmin.Failed.Title"),
+                    L.Get("DataDir.RelaunchAdmin.Failed.Body"));
+            }
+        }
+
+        private async Task ShowDataDirErrorAsync(string detail)
+        {
+            var (dialog, body, footer) = CreateShell(
+                "\uE783",
+                Color.FromArgb(0xFF, 0xC4, 0x2B, 0x1C),
+                L.Get("DataDir.Notify.Failed.Title"),
+                L.Get("DataDir.MoveError.Subtitle"),
+                560);
+
+            body.Children.Add(new TextBlock
+            {
+                Text = L.F("DataDir.MoveError.Body", detail),
+                FontSize = 13,
+                LineHeight = 20,
+                TextWrapping = TextWrapping.Wrap,
+            });
+
+            Button ok = ShellButton(L.Get("DataDir.ErrorOk"), accent: true);
+            ok.Click += (_, _) => dialog.Hide();
+            footer.Children.Add(ok);
+
+            await dialog.ShowAsync();
+        }
+
+        private static void TryDeleteFile(string path)
+        {
+            try
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        private static string? ReadResultFile(string path)
+        {
+            try
+            {
+                if (File.Exists(path))
+                {
+                    string text = File.ReadAllText(path).Trim();
+                    return text.Length > 0 ? text : L.Get("DataDir.MoveError.HelperExited");
+                }
+            }
+            catch (Exception)
+            {
+            }
+
+            return L.Get("DataDir.MoveError.HelperExited");
+        }
+
+        private async Task<bool> ConfirmDataDirMoveAsync(string oldRoot, string newRoot)
+        {
+            var accent = Color.FromArgb(0xFF, 0x2B, 0x88, 0xD8);
+            var (dialog, body, footer) = CreateShell(
+                "\uE8B7",
+                accent,
+                L.Get("DataDir.Confirm.Title"),
+                L.Get("DataDir.Confirm.Subtitle"),
+                620);
+
+            body.Children.Add(new TextBlock
+            {
+                Text = L.F("DataDir.Confirm.Body", oldRoot, newRoot),
+                FontSize = 13,
+                LineHeight = 20,
+                TextWrapping = TextWrapping.Wrap,
+            });
+
+            bool accepted = false;
+
+            Button cancel = ShellButton(L.Get("Common.Action.Cancel.Content"));
+            cancel.Click += (_, _) => dialog.Hide();
+
+            Button move = ShellButton(L.Get("DataDir.Confirm.Move"), accent: true);
+            move.Click += (_, _) =>
+            {
+                accepted = true;
+                dialog.Hide();
+            };
+
+            footer.Children.Add(cancel);
+            footer.Children.Add(move);
+
+            await dialog.ShowAsync();
+            return accepted;
+        }
+
+        private void OpenDataDir_Click(object sender, RoutedEventArgs e) =>
+            RevealInExplorer(AppPaths.RoamingRoot);
 
         // ==================== 系统交互 ====================
 
@@ -1938,7 +2476,7 @@ namespace AstraBrew_Launcher.Views
 
         private static string Expand(string path) => AppPaths.Expand(path);
 
-        private async Task<string?> PickFolderAsync()
+        private async Task<string?> PickFolderAsync(string? title = null)
         {
             await Task.Yield();
 
@@ -1952,7 +2490,7 @@ namespace AstraBrew_Launcher.Views
             {
                 return FilePicker.PickFolder(
                     WindowNative.GetWindowHandle(App.MainWindow),
-                    L.Get("Settings.Row.Data.Location.Title"));
+                    title ?? L.Get("Settings.Row.DataDir.PickTitle"));
             }
             catch (Exception ex)
             {
@@ -1971,20 +2509,12 @@ namespace AstraBrew_Launcher.Views
 
             try
             {
-                Directory.CreateDirectory(path);
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = "explorer.exe",
-                    Arguments = $"\"{path}\"",
-                    UseShellExecute = true,
-                });
+                // 走 ShellExecute 打开目录本身，不再拼 explorer.exe 命令行（会落到「文档」）
+                ShellFile.OpenFolder(path);
             }
-            catch (IOException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
             {
                 // 目标不可访问时静默失败：设置页不该因为一个目录打不开而弹错误。
-            }
-            catch (UnauthorizedAccessException)
-            {
             }
         }
 

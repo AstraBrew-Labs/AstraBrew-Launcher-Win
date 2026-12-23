@@ -1,4 +1,5 @@
-using System;
+﻿using System;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using AstraBrew_Launcher.Services;
@@ -95,7 +96,10 @@ namespace AstraBrew_Launcher.Views.Onboarding
 
         private void Refresh()
         {
-            _hasConfig = GlobalTavernConfig.HasGlobalConfig;
+            // 跟运行时用同一份「生效配置」：全局模式是 data/sillytavern/config.yaml，
+            // 当前实例模式是实例自己的 config.yaml（已有本地酒馆时不该再逼用户建一份全局配置）。
+            string configPath = TavernRuntime.ResolveConfigPath();
+            _hasConfig = File.Exists(configPath);
 
             if (_hasConfig)
             {
@@ -104,10 +108,10 @@ namespace AstraBrew_Launcher.Views.Onboarding
                 StateIcon.Foreground = SuccessBrush;
                 StateTitle.Text = L.Get("Setup.S5.Found.Title");
 
-                int port = TavernRuntime.ReadPort(GlobalTavernConfig.GlobalPath);
+                int port = TavernRuntime.ReadPort(configPath);
                 StateBody.Text = L.F("Setup.S5.Found.Body", port);
 
-                PathText.Text = GlobalTavernConfig.GlobalPath;
+                PathText.Text = configPath;
                 PathCard.Visibility = Visibility.Visible;
                 NoteText.Text = L.Get("Setup.S5.Note.Found");
                 NoteIcon.Glyph = "\uE946";

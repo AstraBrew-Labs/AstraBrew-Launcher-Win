@@ -298,11 +298,11 @@
   <data name="Settings.Row.DataLocation.Description" xml:space="preserve">
     <value>Share cards across instances, or keep them separate.</value>
   </data>
-  <data name="Settings.Row.GlobalData.Title" xml:space="preserve">
-    <value>Shared data folder</value>
+  <data name="Settings.Row.DataDir.Title" xml:space="preserve">
+    <value>Default data folder</value>
   </data>
-  <data name="Settings.Row.GlobalData.Description" xml:space="preserve">
-    <value>Where shared cards and settings actually live.</value>
+  <data name="Settings.Row.DataDir.Description" xml:space="preserve">
+    <value>Everything the launcher keeps: settings, built-in runtime, built-in tavern, cards, configs and logs; changing it moves all of it to the new place</value>
   </data>
   <data name="Settings.Row.EchoCommands.Title" xml:space="preserve">
     <value>Show launch commands</value>
@@ -2668,7 +2668,7 @@ Open Settings → Runtime, click the matching Install, then come back here and t
     <value>Extensions</value>
   </data>
   <data name="Ext.Page.Subtitle" xml:space="preserve">
-    <value>Extensions live in a tavern instance's third-party folder. Enable, update, or delete them here, or install new ones from Git and offline packages.</value>
+    <value>Extensions come in two scopes: Global (shared by all users of the instance) and Current user (yours only). Enable, update, remove, move between scopes, or install new ones from Git and offline packages.</value>
   </data>
   <data name="Ext.Header.Summary" xml:space="preserve">
     <value>Enabled {0} / {1}</value>
@@ -2680,13 +2680,19 @@ Open Settings → Runtime, click the matching Install, then come back here and t
     <value>Target instance</value>
   </data>
   <data name="Ext.Target.Copy.Label" xml:space="preserve">
-    <value>Copy path</value>
+    <value>Copy global path</value>
   </data>
   <data name="Ext.Target.Copy.Tip" xml:space="preserve">
-    <value>Copy the full path</value>
+    <value>Copy the full path of the global extensions folder</value>
   </data>
   <data name="Ext.Target.Open" xml:space="preserve">
-    <value>Open folder</value>
+    <value>Open global folder</value>
+  </data>
+  <data name="Ext.Target.GlobalPath" xml:space="preserve">
+    <value>Global: {0}</value>
+  </data>
+  <data name="Ext.Target.UserPath" xml:space="preserve">
+    <value>Current user: {0}</value>
   </data>
   <data name="Ext.List.Title" xml:space="preserve">
     <value>Installed extensions</value>
@@ -2748,6 +2754,18 @@ Open Settings → Runtime, click the matching Install, then come back here and t
   <data name="Ext.Row.Requires" xml:space="preserve">
     <value>Requires {0}</value>
   </data>
+  <data name="Ext.Scope.Global" xml:space="preserve">
+    <value>Global</value>
+  </data>
+  <data name="Ext.Scope.User" xml:space="preserve">
+    <value>Current user</value>
+  </data>
+  <data name="Ext.Row.MoveToGlobal" xml:space="preserve">
+    <value>Move to global</value>
+  </data>
+  <data name="Ext.Row.MoveToUser" xml:space="preserve">
+    <value>Move to current user</value>
+  </data>
   <data name="Ext.Empty.Title.Search" xml:space="preserve">
     <value>No matching extensions</value>
   </data>
@@ -2767,19 +2785,52 @@ Open Settings → Runtime, click the matching Install, then come back here and t
     <value>The {0} built-in extensions are not in third-party; turn on Show built-in at the top right to see them.</value>
   </data>
   <data name="Ext.Footer" xml:space="preserve">
-    <value>Disabling only changes config and keeps files; deleting removes the whole extension folder and cannot be undone.</value>
+    <value>Disabling only changes config and keeps files; deleting removes the whole extension folder and cannot be undone; moving scopes relocates the entire folder.</value>
   </data>
   <data name="Ext.Action.CheckUpdate" xml:space="preserve">
     <value>Check for updates</value>
   </data>
   <data name="Ext.Summary.Base" xml:space="preserve">
-    <value>{0} total · {1} third-party · {2} enabled</value>
+    <value>{0} total · {1} global · {2} current user · {3} enabled</value>
   </data>
   <data name="Ext.Summary.Pending" xml:space="preserve">
     <value> · {0} awaiting update</value>
   </data>
   <data name="Ext.Summary.Disabled" xml:space="preserve">
     <value>{0} disabled</value>
+  </data>
+  <data name="Ext.Move.Dialog.Title" xml:space="preserve">
+    <value>Move extension</value>
+  </data>
+  <data name="Ext.Move.Dialog.Body" xml:space="preserve">
+    <value>This moves the whole extension folder to "{0}":
+{1}
+
+Stop the tavern first; an existing folder with the same name will not be overwritten.</value>
+  </data>
+  <data name="Ext.Move.Dialog.Confirm" xml:space="preserve">
+    <value>Move</value>
+  </data>
+  <data name="Ext.Move.Ok.Title" xml:space="preserve">
+    <value>Extension moved</value>
+  </data>
+  <data name="Ext.Move.Ok.Body" xml:space="preserve">
+    <value>{0} was moved to {1}.</value>
+  </data>
+  <data name="Ext.Move.Running" xml:space="preserve">
+    <value> The tavern is running; restart it to load from the new location.</value>
+  </data>
+  <data name="Ext.Move.Fail.Title" xml:space="preserve">
+    <value>Could not move the extension</value>
+  </data>
+  <data name="Ext.Move.Conflict" xml:space="preserve">
+    <value>An extension with the same folder already exists at the target: {0}. Delete or rename one first.</value>
+  </data>
+  <data name="Ext.Move.SourceMissing" xml:space="preserve">
+    <value>The source extension folder doesn't exist; it may have been moved or deleted.</value>
+  </data>
+  <data name="Ext.Move.System" xml:space="preserve">
+    <value>Built-in extensions cannot be moved between scopes.</value>
   </data>
   <data name="Ext.Save.Fail.Title" xml:space="preserve">
     <value>Could not save the extension switch</value>
@@ -4035,6 +4086,9 @@ It goes to the recycle bin first, so it can be restored if needed.</value>
   <data name="Cfg.Notify.LocateOk" xml:space="preserve">
     <value>Config file revealed</value>
   </data>
+  <data name="Cfg.Notify.OpenFail" xml:space="preserve">
+    <value>Couldn't open the config file</value>
+  </data>
   <data name="Cfg.Download.Progress.Mirror" xml:space="preserve">
     <value>Downloading the default config from the GitCode mirror; on failure it falls back to acceleration, then direct…</value>
   </data>
@@ -4860,6 +4914,18 @@ Merge: keep the current config and only add the keys it is missing.</value>
   </data>
   <data name="Cmp.Log.Unexpected" xml:space="preserve">
     <value>Unexpected error during the install</value>
+  </data>
+  <data name="Cmp.Log.RetryBackup" xml:space="preserve">
+    <value>Moving the previous version aside failed (attempt {0}); retrying: {1}</value>
+  </data>
+  <data name="Cmp.Log.RetryMove" xml:space="preserve">
+    <value>Moving into the built-in environment failed (attempt {0}), retrying: {1}</value>
+  </data>
+  <data name="Cmp.SwapFail.Title" xml:space="preserve">
+    <value>Couldn't move the files into the built-in environment. Close programs using them and try again.</value>
+  </data>
+  <data name="Cmp.SwapFail.Hint" xml:space="preserve">
+    <value>System error: {0}. This usually means antivirus is scanning the freshly extracted files, or a terminal / Git client / editor is holding the old folder.</value>
   </data>
   <data name="Cmp.Stage.InstallFail" xml:space="preserve">
     <value>Install failed</value>
@@ -7374,5 +7440,149 @@ Merge: keep the current config and only add the keys it is missing.</value>
   </data>
   <data name="Settings.Terminal.Hint.Missing" xml:space="preserve">
     <value>The terminal in settings isn't installed; using {0}</value>
+  </data>
+  <data name="Settings.Row.DataDir.PickTitle" xml:space="preserve">
+    <value>Choose data folder</value>
+  </data>
+  <data name="DataDir.Progress.Title" xml:space="preserve">
+
+    <value>Moving your data</value>
+
+  </data>
+
+  <data name="DataDir.Progress.Subtitle" xml:space="preserve">
+
+    <value>The launcher stays open; the change takes effect as soon as it finishes</value>
+
+  </data>
+
+  <data name="DataDir.Progress.Preparing" xml:space="preserve">
+
+    <value>Counting files to move…</value>
+
+  </data>
+
+  <data name="DataDir.Progress.Item" xml:space="preserve">
+
+    <value>Moving: {0}</value>
+
+  </data>
+
+  <data name="DataDir.Progress.Finishing" xml:space="preserve">
+
+    <value>Finishing up…</value>
+
+  </data>
+
+  <data name="DataDir.ErrorOk" xml:space="preserve">
+
+    <value>OK</value>
+
+  </data>
+
+  <data name="DataDir.MoveError.Generic" xml:space="preserve">
+
+    <value>Unknown error</value>
+
+  </data>
+
+  <data name="DataDir.MoveError.HelperExited" xml:space="preserve">
+
+    <value>The move helper exited unexpectedly.</value>
+
+  </data>
+
+  <data name="DataDir.Done.AdminSubtitle" xml:space="preserve">
+    <value>The new folder needs administrator rights</value>
+  </data>
+  <data name="DataDir.Done.AdminBody" xml:space="preserve">
+    <value>Your data is now at: {0}
+Only administrators can write to the new folder. Click below to reopen the launcher as administrator.</value>
+  </data>
+  <data name="DataDir.Done.RestartAdmin" xml:space="preserve">
+    <value>Reopen as administrator</value>
+  </data>
+  <data name="DataDir.RelaunchAdmin.Failed.Title" xml:space="preserve">
+    <value>Reopen as administrator</value>
+  </data>
+  <data name="DataDir.RelaunchAdmin.Failed.Body" xml:space="preserve">
+    <value>Your data is now in the new folder. It needs administrator rights — open the launcher as administrator manually, otherwise settings and logs can't be written.</value>
+  </data>
+  <data name="DataDir.Confirm.Title" xml:space="preserve">
+    <value>Change data folder</value>
+  </data>
+  <data name="DataDir.Confirm.Subtitle" xml:space="preserve">
+    <value>The whole launcher data folder will be moved to the new place</value>
+  </data>
+  <data name="DataDir.Confirm.Body" xml:space="preserve">
+    <value>From: {0}
+To: {1}
+
+Everything the launcher keeps (settings, built-in runtime, built-in tavern, data, logs and more) is moved to the new folder (not copied; nothing is left behind). The launcher stays open while it moves and switches over as soon as it's done.</value>
+  </data>
+  <data name="DataDir.Confirm.Move" xml:space="preserve">
+    <value>Move data</value>
+  </data>
+  <data name="DataDir.MoveError.Subtitle" xml:space="preserve">
+
+    <value>Nothing was moved — you can keep using the launcher as before</value>
+
+  </data>
+
+  <data name="DataDir.MoveError.Body" xml:space="preserve">
+    <value>Couldn't move the data to the new folder; the old location is unchanged.
+{0}</value>
+  </data>
+  <data name="DataDir.Done.Title" xml:space="preserve">
+    <value>Data folder changed</value>
+  </data>
+  <data name="DataDir.Done.Subtitle" xml:space="preserve">
+    <value>Takes effect immediately — no restart needed</value>
+  </data>
+  <data name="DataDir.Done.Body" xml:space="preserve">
+    <value>Your data is now at: {0}
+Cards, configs, instances and the built-in runtime all load from the new location.</value>
+  </data>
+  <data name="DataDir.Notify.Nested.Title" xml:space="preserve">
+    <value>Invalid folder</value>
+  </data>
+  <data name="DataDir.Notify.Nested.Body" xml:space="preserve">
+    <value>The new folder can't be the current data folder itself, nor its parent or a subfolder.</value>
+  </data>
+  <data name="DataDir.Notify.Running.Title" xml:space="preserve">
+    <value>Stop the tavern first</value>
+  </data>
+  <data name="DataDir.Notify.Running.Body" xml:space="preserve">
+    <value>The tavern is using files in the data folder. Stop it before changing the location.</value>
+  </data>
+  <data name="DataDir.Notify.NotEmpty.Title" xml:space="preserve">
+    <value>Target folder isn't empty</value>
+  </data>
+  <data name="DataDir.Notify.NotEmpty.Body" xml:space="preserve">
+    <value>The new folder already contains files; moving data there could overwrite them. Please choose an empty folder.</value>
+  </data>
+  <data name="DataDir.Notify.Canceled.Title" xml:space="preserve">
+    <value>Canceled</value>
+  </data>
+  <data name="DataDir.Notify.Canceled.Body" xml:space="preserve">
+    <value>Administrator permission wasn't granted; nothing was moved.</value>
+  </data>
+  <data name="DataDir.Notify.Failed.Title" xml:space="preserve">
+    <value>Move failed</value>
+  </data>
+  <data name="DataDir.Notify.RegistryFail.Title" xml:space="preserve">
+    <value>Couldn't save the setting</value>
+  </data>
+  <data name="DataDir.Notify.RegistryFail.Body" xml:space="preserve">
+    <value>Data was moved to {0}, but writing the registry failed: {1}. Check permissions and try again.</value>
+  </data>
+  <data name="Run.Log.Pm2Elevate" xml:space="preserve">
+    <value>Stopped the non-elevated PM2 daemon; the tavern will start with administrator rights</value>
+  </data>
+  <data name="Admin.Badge" xml:space="preserve">
+    <value>Admin</value>
+  </data>
+  <data name="Admin.ToolTip" xml:space="preserve">
+    <value>The launcher is running as administrator; the tavern will start with administrator rights too</value>
   </data>
 </root>

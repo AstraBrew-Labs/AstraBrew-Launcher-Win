@@ -52,16 +52,21 @@ namespace AstraBrew_Launcher.Services
         /// <summary>镜像渠道在界面上显示的名字。</summary>
         public static string MirrorName => L.Get("Miss.MirrorName");
 
-        /// <summary>全局配置：唯一生效、唯一被修改 / 覆盖 / 删除的那份。</summary>
-        public static string GlobalPath { get; } =
-            Path.Combine(AppPaths.RoamingRoot, "data", "sillytavern", "config.yaml");
+        /// <summary>全局配置：唯一生效、唯一被修改 / 覆盖 / 删除的那份（随数据存放目录走）。</summary>
+        public static string GlobalPath => Path.Combine(DataPaths.Root, "sillytavern", "config.yaml");
 
         /// <summary>默认配置：恢复默认用的底稿，不作为生效配置使用。</summary>
-        public static string DefaultPath { get; } =
-            Path.Combine(AppPaths.RoamingRoot, "data", "default", "sillytavern", "config.yaml");
+        public static string DefaultPath => Path.Combine(DataPaths.Root, "default", "sillytavern", "config.yaml");
 
-        /// <summary>操作配置时永远用这个路径，不要因为全局缺失就退到默认路径。</summary>
-        public static string ActivePath => GlobalPath;
+        /// <summary>
+        /// 当前数据位置下真正生效的配置文件：
+        /// 全局模式是 <see cref="GlobalPath"/>；当前实例模式是实例自己的 <c>config.yaml</c>。
+        /// 配置页、白名单读写与首次获取都走这条路径，实例模式下不再误操作全局那份。
+        /// </summary>
+        public static string ActivePath =>
+            LauncherSettings.DataLocation == DataLocationMode.Global
+                ? GlobalPath
+                : Path.Combine(TavernInstances.Current.Path, "config.yaml");
 
         /// <summary>
         /// 全局数据目录：<c>data/sillytavern</c>，角色卡、预设、世界书、扩展都在这下面。
@@ -70,10 +75,10 @@ namespace AstraBrew_Launcher.Services
         /// 设置页要显示「实际用的路径」就取这里——显示另一份配置值只会让人以为能改。
         /// </summary>
         public static string GlobalDataRoot =>
-            Path.GetDirectoryName(GlobalPath) ?? AppPaths.RoamingRoot;
+            Path.GetDirectoryName(GlobalPath) ?? Path.Combine(DataPaths.Root, "sillytavern");
 
-        /// <summary>全局配置是否存在（决定界面要不要出「先取一份」的遮罩）。</summary>
-        public static bool HasGlobalConfig => File.Exists(GlobalPath);
+        /// <summary>当前生效配置是否存在（决定界面要不要出「先取一份」的遮罩）。</summary>
+        public static bool HasGlobalConfig => File.Exists(ActivePath);
 
         /// <summary>默认底稿是否存在。</summary>
         public static bool HasDefaultConfig => File.Exists(DefaultPath);
@@ -91,8 +96,9 @@ namespace AstraBrew_Launcher.Services
 
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(GlobalPath)!);
-                File.Copy(DefaultPath, GlobalPath, overwrite: false);
+                string active = ActivePath;
+                Directory.CreateDirectory(Path.GetDirectoryName(active)!);
+                File.Copy(DefaultPath, active, overwrite: false);
                 return true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -122,10 +128,11 @@ namespace AstraBrew_Launcher.Services
 
                     WriteAtomic(DefaultPath, tuned);
 
-                    Directory.CreateDirectory(Path.GetDirectoryName(GlobalPath)!);
-                    File.Copy(DefaultPath, GlobalPath, overwrite: true);
+                    string active = ActivePath;
+                    Directory.CreateDirectory(Path.GetDirectoryName(active)!);
+                    File.Copy(DefaultPath, active, overwrite: true);
 
-                    return new GlobalConfigFetchResult(true, GlobalPath, target.Name, null, Downloaded: true);
+                    return new GlobalConfigFetchResult(true, active, target.Name, null, Downloaded: true);
                 }
                 catch (Exception ex) when (ex is HttpRequestException
                     or InvalidDataException
@@ -138,7 +145,7 @@ namespace AstraBrew_Launcher.Services
                 }
             }
 
-            return new GlobalConfigFetchResult(false, GlobalPath, null, string.Join("; ", errors), Downloaded: false);
+            return new GlobalConfigFetchResult(false, ActivePath, null, string.Join("; ", errors), Downloaded: false);
         }
 
         /// <summary>
@@ -167,9 +174,10 @@ namespace AstraBrew_Launcher.Services
             {
                 try
                 {
-                    Directory.CreateDirectory(Path.GetDirectoryName(GlobalPath)!);
-                    File.Copy(DefaultPath, GlobalPath, overwrite: true);
-                    return new GlobalConfigFetchResult(true, GlobalPath, L.Get("Miss.Cfg.DefaultName"), null, Downloaded: false);
+                    string active = ActivePath;
+                    Directory.CreateDirectory(Path.GetDirectoryName(active)!);
+                    File.Copy(DefaultPath, active, overwrite: true);
+                    return new GlobalConfigFetchResult(true, active, L.Get("Miss.Cfg.DefaultName"), null, Downloaded: false);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
@@ -181,10 +189,10 @@ namespace AstraBrew_Launcher.Services
         }
 
         /// <summary>读出全局配置的全文。</summary>
-        public static string ReadGlobal() => File.ReadAllText(GlobalPath, System.Text.Encoding.UTF8);
+        public static string ReadGlobal() => File.ReadAllText(ActivePath, System.Text.Encoding.UTF8);
 
-        /// <summary>写回全局配置（原子写，保留调用方给的整份内容）。</summary>
-        public static void SaveGlobal(string yaml) => WriteAtomic(GlobalPath, yaml);
+        /// <summary>写回当前生效配置（原子写，保留调用方给的整份内容）。</summary>
+        public static void SaveGlobal(string yaml) => WriteAtomic(ActivePath, yaml);
 
         /// <summary>
         /// 全局配置被写过（保存 / 导入 / 恢复默认 / 首次获取）。
@@ -227,7 +235,7 @@ namespace AstraBrew_Launcher.Services
             && text.Contains("port:", StringComparison.Ordinal);
 
         /// <summary>用导入的内容整体覆盖全局配置（覆盖语义，不碰默认底稿）。</summary>
-        public static void OverwriteGlobal(string yaml) => WriteAtomic(GlobalPath, yaml);
+        public static void OverwriteGlobal(string yaml) => WriteAtomic(ActivePath, yaml);
 
         /// <summary>
         /// 把导入配置里「当前没有的项」补进全局配置；当前已有的值一律保留。
@@ -240,12 +248,12 @@ namespace AstraBrew_Launcher.Services
                 throw new InvalidOperationException(L.Get("Miss.Cfg.NoGlobal"));
             }
 
-            string current = File.ReadAllText(GlobalPath, System.Text.Encoding.UTF8);
+            string current = File.ReadAllText(ActivePath, System.Text.Encoding.UTF8);
             YamlMergeResult result = YamlMerge.Merge(current, imported);
 
             if (result.AddedKeys > 0)
             {
-                WriteAtomic(GlobalPath, result.Text);
+                WriteAtomic(ActivePath, result.Text);
             }
 
             return result;

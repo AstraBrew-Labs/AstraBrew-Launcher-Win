@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -30,7 +30,7 @@ namespace AstraBrew_Launcher.Services
         };
 
         /// <summary>内置 Git 的落盘位置：<c>%AppData%\AstraBrew Launcher\bin\mingit</c>。</summary>
-        public static string InstallRoot { get; } = Path.Combine(AppPaths.RoamingRoot, "bin", "mingit");
+        public static string InstallRoot => Path.Combine(AppPaths.RoamingRoot, "bin", "mingit");
 
         /// <summary>下载源名字，供界面在失败时说明「都试过了」。</summary>
         public static string SourceNames => Spec.SourceNames;

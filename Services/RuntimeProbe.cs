@@ -61,7 +61,7 @@ namespace AstraBrew_Launcher.Services
         private static readonly Dictionary<RuntimeSource, (RuntimeEnvironment Value, DateTime At)> Cache = new();
 
         /// <summary>内置环境可能落的两个根：现役是 <c>bin</c>，历史版本用过 <c>lib</c>，两个都认。</summary>
-        private static readonly string[] BuiltinRoots =
+        private static string[] BuiltinRoots => new[]
         {
             Path.Combine(AppPaths.RoamingRoot, "bin"),
             Path.Combine(AppPaths.RoamingRoot, "lib"),

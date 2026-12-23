@@ -65,6 +65,13 @@ namespace AstraBrew_Launcher.Services
                     return;
                 }
 
+                // 数据位置或当前实例变了，生效的 config.yaml 跟着换了一份：重读浏览器/范围/白名单
+                if (!string.Equals(_loadedConfigPath, GlobalTavernConfig.ActivePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    ReloadFromActiveConfig();
+                    return;
+                }
+
                 // 启动模式决定白名单规则：服务器模式推导 + 锁定，普通 / 桌面用用户自己那份。
                 // 这里只切换视图，不覆盖另一份数据——切回普通模式才能原样恢复。
                 if (Mode != _whitelistMode)
@@ -76,14 +83,51 @@ namespace AstraBrew_Launcher.Services
                 Changed?.Invoke(null, EventArgs.Empty);
             };
 
+            // 实例模式下换一个本地实例，生效的 config.yaml 也跟着换；路径不同就重读
+            TavernInstances.Changed += (_, _) =>
+            {
+                if (!_loading
+                    && !string.Equals(_loadedConfigPath, GlobalTavernConfig.ActivePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    ReloadFromActiveConfig();
+                }
+            };
+
             LoadFromConfig();
             LoadUserWhitelist();
+            _loadedConfigPath = GlobalTavernConfig.ActivePath;
 
             _whitelistMode = Mode;
             _loading = false;
 
             // 先按当前模式生成一份，界面第一次打开就有内容（此时还没人会去改文件）
             ApplyWhitelist(persist: false);
+        }
+
+        private static string _loadedConfigPath = string.Empty;
+
+        /// <summary>
+        /// 当前实例 / 数据位置切换后，换读另一份 config.yaml：把浏览器、访问范围与白名单重建一遍，
+        /// 否则实例模式下页面还挂着全局那份（往往是空的）读出来的默认值。
+        /// </summary>
+        public static void ReloadFromActiveConfig()
+        {
+            _loading = true;
+
+            try
+            {
+                LoadFromConfig();
+                LoadUserWhitelist();
+                _loadedConfigPath = GlobalTavernConfig.ActivePath;
+                _whitelistMode = Mode;
+            }
+            finally
+            {
+                _loading = false;
+            }
+
+            ApplyWhitelist(persist: false);
+            Changed?.Invoke(null, EventArgs.Empty);
         }
 
         /// <summary>

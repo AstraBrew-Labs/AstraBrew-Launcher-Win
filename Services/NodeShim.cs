@@ -26,8 +26,8 @@ namespace AstraBrew_Launcher.Services
     {
         private const string FileName = "winhide.cjs";
 
-        /// <summary>脚本落点：<c>%AppData%\AstraBrew Launcher\data\winhide.cjs</c>。</summary>
-        public static string FilePath { get; } = Path.Combine(AppPaths.RoamingRoot, "data", FileName);
+        /// <summary>脚本落点：<c>&lt;数据目录&gt;\winhide.cjs</c>（默认在 %AppData%\AstraBrew Launcher\data 下）。</summary>
+        public static string FilePath => Path.Combine(DataPaths.Root, FileName);
 
         /// <summary>写成功过的路径；null 表示这次进程内写不出来，别再反复试。</summary>
         private static string? _ready;

@@ -388,7 +388,7 @@ namespace AstraBrew_Launcher.Views.Onboarding
             if (!plan.Detected || plan.Error is { Length: > 0 })
             {
                 LegacyStatusText.Text = L.Get("Setup.S1.Legacy.NotFound");
-                SetMeta(LegacyMetaText, AppPaths.RoamingRoot);
+                SetMeta(LegacyMetaText, AppPaths.DefaultRoot);
                 LegacyListCard.Visibility = Visibility.Collapsed;
                 LegacyListHost.Children.Clear();
                 LegacyRescanButton.Visibility = Visibility.Visible;
@@ -403,7 +403,7 @@ namespace AstraBrew_Launcher.Views.Onboarding
                 ? L.Get("Setup.S1.Legacy.AlreadyOkay")
                 : L.F("Setup.S1.Legacy.Found", willMove);
 
-            SetMeta(LegacyMetaText, AppPaths.RoamingRoot);
+            SetMeta(LegacyMetaText, AppPaths.DefaultRoot);
 
             LegacyListCard.Visibility = moves.Count > 0 || plan.Notices.Count > 0
                 ? Visibility.Visible
@@ -616,7 +616,7 @@ namespace AstraBrew_Launcher.Views.Onboarding
 
         private static string Shorten(string path)
         {
-            string root = AppPaths.RoamingRoot;
+            string root = AppPaths.DefaultRoot;
 
             return path.StartsWith(root, StringComparison.OrdinalIgnoreCase)
                 ? path[root.Length..].TrimStart(Path.DirectorySeparatorChar)

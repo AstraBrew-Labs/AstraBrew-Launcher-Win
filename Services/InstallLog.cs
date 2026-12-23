@@ -17,7 +17,7 @@ namespace AstraBrew_Launcher.Services
     public sealed class InstallLog : IDisposable
     {
         /// <summary>日志目录：<c>%AppData%\AstraBrew Launcher\logs</c>。</summary>
-        public static string FolderPath { get; } = Path.Combine(AppPaths.RoamingRoot, "logs");
+        public static string FolderPath => Path.Combine(AppPaths.RoamingRoot, "logs");
 
         private readonly object _gate = new();
         private readonly StreamWriter? _writer;

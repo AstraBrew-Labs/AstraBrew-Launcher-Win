@@ -19,8 +19,7 @@ namespace AstraBrew_Launcher.Services
     /// </summary>
     public static partial class ScanStats
     {
-        public static string StorePath { get; } =
-            Path.Combine(AppPaths.RoamingRoot, "data", "scan_stats.json");
+        public static string StorePath => Path.Combine(DataPaths.Root, "scan_stats.json");
 
         private static readonly object Gate = new();
         private static Dictionary<string, long>? _cache;

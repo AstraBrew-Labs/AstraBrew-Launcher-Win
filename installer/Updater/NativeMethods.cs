@@ -372,6 +372,17 @@ internal static class NativeMethods
     public const int NULL_BRUSH = 5;
     public const int NULL_PEN = 8;
 
+    // ==================== 资源管理器定位 ====================
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr ILCreateFromPathW(string pszPath);
+
+    [DllImport("shell32.dll")]
+    public static extern int SHOpenFolderAndSelectItems(IntPtr pidlFolder, uint cidl, IntPtr apidl, uint dwFlags);
+
+    [DllImport("shell32.dll")]
+    public static extern void ILFree(IntPtr pidl);
+
     // ==================== dwmapi ====================
 
     [DllImport("dwmapi.dll")]

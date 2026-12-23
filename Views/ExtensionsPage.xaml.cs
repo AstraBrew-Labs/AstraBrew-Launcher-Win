@@ -106,6 +106,16 @@ namespace AstraBrew_Launcher.Views
 
         public Visibility SystemVisibility => Show(IsSystem);
 
+        /// <summary>作用域胶囊：全局 / 当前用户（系统扩展另有自己的胶囊）。</summary>
+        public Visibility GlobalVisibility => Show(IsSystem is false && Source.Scope == ExtensionScope.Global);
+
+        public Visibility UserVisibility => Show(IsSystem is false && Source.Scope == ExtensionScope.User);
+
+        /// <summary>行内「转移到另一作用域」链接：按当前所在作用域二选一显示。</summary>
+        public Visibility MoveToGlobalVisibility => Show(IsSystem is false && Source.Scope == ExtensionScope.User);
+
+        public Visibility MoveToUserVisibility => Show(IsSystem is false && Source.Scope == ExtensionScope.Global);
+
         public Visibility UpdateVisibility => Show(HasUpdate && !IsSystem);
 
         public Visibility BrokenVisibility => Show(Broken);
@@ -221,7 +231,8 @@ namespace AstraBrew_Launcher.Views
             TavernInstance instance = TavernInstances.Current;
             _instance = instance;
 
-            TargetPathText.Text = TavernExtensions.ThirdPartyRoot(instance);
+            TargetPathText.Text = L.F("Ext.Target.GlobalPath", TavernExtensions.ThirdPartyRoot(instance));
+            UserTargetPathText.Text = L.F("Ext.Target.UserPath", TavernExtensions.UserScopeRoot());
             TargetInstanceChipText.Text = $"{instance.KindLabel} · {instance.KernelLabel}";
         }
 
@@ -248,7 +259,14 @@ namespace AstraBrew_Launcher.Views
 
         private static ExtensionRow ToRow(TavernExtension item)
         {
-            var row = new ExtensionRow(item.IsThirdParty ? "#8E44DC" : "#8A8A8A")
+            string accent = item.Scope switch
+            {
+                ExtensionScope.Global => "#2B88D8",
+                ExtensionScope.User => "#8E44DC",
+                _ => "#8A8A8A",
+            };
+
+            var row = new ExtensionRow(accent)
             {
                 Source = item,
                 Name = item.DisplayName,
@@ -333,7 +351,10 @@ namespace AstraBrew_Launcher.Views
 
             HeaderSummaryText.Text = L.F("Ext.Header.Summary", enabled, controllable.Count);
 
-            string summary = L.F("Ext.Summary.Base", total, controllable.Count, enabled);
+            int globalCount = controllable.Count(row => row.Source.Scope == ExtensionScope.Global);
+            int userCount = controllable.Count(row => row.Source.Scope == ExtensionScope.User);
+
+            string summary = L.F("Ext.Summary.Base", total, globalCount, userCount, enabled);
             if (pending > 0)
             {
                 summary += L.F("Ext.Summary.Pending", pending);
@@ -515,6 +536,63 @@ namespace AstraBrew_Launcher.Views
             }
 
             ShellFile.Reveal(row.FolderTip);
+        }
+
+        private async void RowMoveScope_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not HyperlinkButton { DataContext: ExtensionRow row } || _busy || row.IsSystem)
+            {
+                return;
+            }
+
+            ExtensionScope target = row.Source.Scope == ExtensionScope.Global
+                ? ExtensionScope.User
+                : ExtensionScope.Global;
+            string targetLabel = L.Get(target == ExtensionScope.Global ? "Ext.Scope.Global" : "Ext.Scope.User");
+            string destination = Path.Combine(TavernExtensions.ScopeRoot(target, _instance), row.Folder);
+
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = L.Get("Ext.Move.Dialog.Title"),
+                Content = new TextBlock
+                {
+                    TextWrapping = TextWrapping.Wrap,
+                    Text = L.F("Ext.Move.Dialog.Body", targetLabel, destination),
+                },
+                PrimaryButtonText = L.Get("Ext.Move.Dialog.Confirm"),
+                CloseButtonText = L.Get("Common.Action.Cancel.Content"),
+                DefaultButton = ContentDialogButton.Close,
+            };
+            dialog.Resources["ControlCornerRadius"] = new CornerRadius(8);
+
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            {
+                return;
+            }
+
+            _busy = true;
+            (bool ok, string? error) = await TavernExtensions.MoveScopeAsync(row.Source, target, _instance);
+            _busy = false;
+
+            if (!ok)
+            {
+                Notify(
+                    L.Get("Ext.Move.Fail.Title"),
+                    error ?? L.Get("Ext.Move.SourceMissing"),
+                    NotifySeverity.Error);
+                return;
+            }
+
+            await ReloadAsync();
+
+            string message = L.F("Ext.Move.Ok.Body", row.Name, targetLabel);
+            if (TavernRuntime.IsRunning)
+            {
+                message += L.Get("Ext.Move.Running");
+            }
+
+            Notify(L.Get("Ext.Move.Ok.Title"), message, NotifySeverity.Success);
         }
 
         // ==================== 页级动作 ====================

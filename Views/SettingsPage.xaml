@@ -518,13 +518,13 @@
                                     SelectionChanged="DataLocationPicker_SelectionChanged" />
                             </controls:SettingRow>
 
-                            <Rectangle x:Name="DividerBeforeGlobalData" Style="{StaticResource RowDividerStyle}" />
+                            <Rectangle x:Name="DividerBeforeDataDir" Style="{StaticResource RowDividerStyle}" />
 
                             <controls:SettingRow
-                                x:Name="GlobalDataRow"
-                                DescriptionKey="Settings.Row.GlobalData.Description"
-                                Glyph="&#xE8E5;"
-                                TitleKey="Settings.Row.GlobalData.Title"
+                                x:Name="DefaultDataDirRow"
+                                DescriptionKey="Settings.Row.DataDir.Description"
+                                Glyph="&#xE8B7;"
+                                TitleKey="Settings.Row.DataDir.Title"
                                 WrapAt="720">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Border
@@ -532,13 +532,18 @@
                                         Padding="10,7"
                                         Style="{StaticResource SubPanelStyle}">
                                         <TextBlock
-                                            x:Name="GlobalDataPathText"
+                                            x:Name="DataDirPathText"
                                             Style="{StaticResource MonoTextStyle}"
                                             TextTrimming="CharacterEllipsis" />
                                     </Border>
                                     <Button
-                                        controls:Loc.Name="Common.OpenDataFolder"
-                                        Click="OpenGlobalDataPath_Click"
+                                        x:Name="PickDataDirButton"
+                                        Click="PickDataDir_Click"
+                                        controls:Loc.Content="Common.Change"
+                                        Style="{StaticResource RowButtonStyle}" />
+                                    <Button
+                                        controls:Loc.Name="Common.OpenFolder"
+                                        Click="OpenDataDir_Click"
                                         Style="{StaticResource SubtleIconButtonStyle}"
                                         controls:Loc.ToolTip="Common.RevealInExplorer">
                                         <FontIcon FontSize="14" Glyph="&#xE8E5;" />

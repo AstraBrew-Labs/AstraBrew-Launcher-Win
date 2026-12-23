@@ -633,7 +633,7 @@ namespace AstraBrew_Launcher.Views
 
                 if (path.Length > 0)
                 {
-                    Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+                    ShellFile.OpenFolder(path);
                 }
             }
             catch

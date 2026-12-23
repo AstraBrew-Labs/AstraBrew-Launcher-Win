@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -582,25 +582,110 @@ namespace AstraBrew_Launcher.Services
         /// </summary>
         private static void Commit(InstallSpec spec, InstallLog log)
         {
-            if (Directory.Exists(spec.InstallRoot))
-            {
-                log.Info(L.F("Cmp.Log.RemoveOld", spec.InstallRoot));
-                try
-                {
-                    Directory.Delete(spec.InstallRoot, recursive: true);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    throw new ExtractException(
-                        InstallError.Extract,
-                        spec.BusyMessage,
-                        spec.BusyHint,
-                        ex);
-                }
-            }
+            string installRoot = spec.InstallRoot;
+            string? backupRoot = null;
 
-            Directory.Move(spec.StagingRoot, spec.InstallRoot);
-            log.Info(L.F("Ins.Log.Placed", spec.InstallRoot));
+            try
+            {
+                // 目标位置理论上只会是目录；先防一手同名文件挡住移动
+                if (File.Exists(installRoot))
+                {
+                    log.Warn(L.F("Cmp.Log.RemoveOld", installRoot));
+                    File.Delete(installRoot);
+                }
+
+                // 旧目录先改名到备份而不是直接删：新版本移动失败时还能原样换回去
+                if (Directory.Exists(installRoot))
+                {
+                    log.Info(L.F("Cmp.Log.RemoveOld", installRoot));
+                    string backup = installRoot + ".old-" + DateTime.Now.ToString("yyyyMMddHHmmssfff");
+
+                    // 杀软扫描 / 索引服务短暂占用也会让改名失败，同样退避重试几次
+                    const int BackupAttempts = 3;
+
+                    for (int attempt = 1; ; attempt++)
+                    {
+                        try
+                        {
+                            // 走 DirectoryMover：同盘改名被拒（打包运行的 AppData 重定向）时自动退回复制删源
+                            DirectoryMover.MoveDirectory(installRoot, backup);
+                            backupRoot = backup;
+                            break;
+                        }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        {
+                            if (attempt < BackupAttempts)
+                            {
+                                log.Warn(L.F("Cmp.Log.RetryBackup", attempt, ex.Message));
+                                Thread.Sleep(200 * attempt);
+                                continue;
+                            }
+
+                            throw new ExtractException(
+                                InstallError.Extract,
+                                spec.BusyMessage,
+                                spec.BusyHint,
+                                ex);
+                        }
+                    }
+                }
+
+                // 刚解压完的文件可能正被杀软扫描或索引占用，rename 偶尔会短暂失败：
+                // 退避重试几次，成功后再删备份。
+                const int MaxAttempts = 6;
+
+                for (int attempt = 1; ; attempt++)
+                {
+                    try
+                    {
+                        // 同上：不能只靠目录改名，打包运行时那条路是断的
+                        DirectoryMover.MoveDirectory(spec.StagingRoot, installRoot);
+                        break;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        if (attempt < MaxAttempts)
+                        {
+                            log.Warn(L.F("Cmp.Log.RetryMove", attempt, ex.Message));
+                            Thread.Sleep(200 * attempt);
+                            continue;
+                        }
+
+                        throw new ExtractException(
+                            InstallError.Extract,
+                            L.Get("Cmp.SwapFail.Title"),
+                            L.F("Cmp.SwapFail.Hint", ex.Message),
+                            ex);
+                    }
+                }
+
+                if (backupRoot is not null)
+                {
+                    TryDeleteDirectory(backupRoot);
+                    backupRoot = null;
+                }
+
+                log.Info(L.F("Ins.Log.Placed", installRoot));
+            }
+            catch (ExtractException)
+            {
+                // 落位失败时把改名保住的旧版本换回去，别留下一个空窗
+                if (backupRoot is not null)
+                {
+                    try
+                    {
+                        if (!Directory.Exists(installRoot))
+                        {
+                            DirectoryMover.MoveDirectory(backupRoot, installRoot);
+                        }
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+
+                throw;
+            }
         }
 
         /// <summary>写一份安装标记，排查时能看出这一份是谁、什么时候、从哪装的。</summary>

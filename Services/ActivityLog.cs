@@ -56,7 +56,7 @@ namespace AstraBrew_Launcher.Services
     public static class ActivityLog
     {
         /// <summary>操作记录目录。</summary>
-        public static string FolderPath { get; } = Path.Combine(RuntimeLog.FolderPath, "activity");
+        public static string FolderPath => Path.Combine(RuntimeLog.FolderPath, "activity");
 
         /// <summary>保留多少天。比运行日志长得多：这是「我上周改过什么」的唯一线索。</summary>
         private const int KeepDays = 90;

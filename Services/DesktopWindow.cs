@@ -731,17 +731,8 @@ namespace AstraBrew_Launcher.Services
 
         private static void Reveal(string path)
         {
-            try
-            {
-                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"")
-                {
-                    UseShellExecute = true,
-                });
-            }
-            catch (Exception)
-            {
-                // 只是「方便一下」，打不开不影响文件已经保存
-            }
+            // 选中导出文件：SHOpenFolderAndSelectItems 定位，不依赖 explorer 命令行参数
+            ShellFile.Reveal(path);
         }
 
         private static void OnWindowClosed()

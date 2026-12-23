@@ -26,16 +26,16 @@ namespace AstraBrew_Launcher.Services
         public const string Version = "6.0.5";
 
         /// <summary>安装目录（npm 的全局前缀）。两种运行时共用这一份，路径写死、不随运行时变化。</summary>
-        public static string InstallRoot { get; } = Path.Combine(AppPaths.RoamingRoot, "bin", "pm2");
+        public static string InstallRoot => Path.Combine(AppPaths.RoamingRoot, "bin", "pm2");
 
         /// <summary>npm 生成的全局命令。<c>-g</c> 装完才会有它。</summary>
-        public static string CommandPath { get; } = Path.Combine(InstallRoot, "pm2.cmd");
+        public static string CommandPath => Path.Combine(InstallRoot, "pm2.cmd");
 
         /// <summary>
         /// PM2 的运行数据（daemon、进程表、日志）。固定在这里而不是默认的 <c>%USERPROFILE%\.pm2</c>，
         /// 两个运行时共用一个——否则会在用户目录里各起一份 daemon。
         /// </summary>
-        public static string HomePath { get; } = Path.Combine(AppPaths.RoamingRoot, "pm2");
+        public static string HomePath => Path.Combine(AppPaths.RoamingRoot, "pm2");
 
         /// <summary>
         /// 装好没：包在、且**命令 shim 也在**才算数。

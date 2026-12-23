@@ -298,11 +298,11 @@
   <data name="Settings.Row.DataLocation.Description" xml:space="preserve">
     <value>全局共享一份角色卡；独立存放便于迁移。</value>
   </data>
-  <data name="Settings.Row.GlobalData.Title" xml:space="preserve">
-    <value>全局数据目录</value>
+  <data name="Settings.Row.DataDir.Title" xml:space="preserve">
+    <value>默认数据存放目录</value>
   </data>
-  <data name="Settings.Row.GlobalData.Description" xml:space="preserve">
-    <value>全局共享时，角色卡与设置实际存放在这里。</value>
+  <data name="Settings.Row.DataDir.Description" xml:space="preserve">
+    <value>启动器的全部数据：设置、内置环境、内置酒馆实例、角色卡、配置与日志；更改后整体剪切到新位置</value>
   </data>
   <data name="Settings.Row.EchoCommands.Title" xml:space="preserve">
     <value>显示启动命令</value>
@@ -2668,7 +2668,7 @@
     <value>扩展管理</value>
   </data>
   <data name="Ext.Page.Subtitle" xml:space="preserve">
-    <value>扩展装在某个酒馆实例的 third-party 目录里；在这里启用、更新、删除，或从 Git 与离线包安装新的。</value>
+    <value>扩展分「全局」与「当前用户」两种作用域：全局对实例所有用户生效，当前用户只属于你。这里可以启用、更新、删除、互相转移，或从 Git 与离线包安装新的。</value>
   </data>
   <data name="Ext.Header.Summary" xml:space="preserve">
     <value>已启用 {0} / {1}</value>
@@ -2680,13 +2680,19 @@
     <value>目标实例</value>
   </data>
   <data name="Ext.Target.Copy.Label" xml:space="preserve">
-    <value>复制路径</value>
+    <value>复制全局路径</value>
   </data>
   <data name="Ext.Target.Copy.Tip" xml:space="preserve">
-    <value>复制完整路径</value>
+    <value>复制全局扩展目录的完整路径</value>
   </data>
   <data name="Ext.Target.Open" xml:space="preserve">
-    <value>打开目录</value>
+    <value>打开全局目录</value>
+  </data>
+  <data name="Ext.Target.GlobalPath" xml:space="preserve">
+    <value>全局：{0}</value>
+  </data>
+  <data name="Ext.Target.UserPath" xml:space="preserve">
+    <value>当前用户：{0}</value>
   </data>
   <data name="Ext.List.Title" xml:space="preserve">
     <value>已安装扩展</value>
@@ -2748,6 +2754,18 @@
   <data name="Ext.Row.Requires" xml:space="preserve">
     <value>依赖 {0}</value>
   </data>
+  <data name="Ext.Scope.Global" xml:space="preserve">
+    <value>全局</value>
+  </data>
+  <data name="Ext.Scope.User" xml:space="preserve">
+    <value>当前用户</value>
+  </data>
+  <data name="Ext.Row.MoveToGlobal" xml:space="preserve">
+    <value>转为全局</value>
+  </data>
+  <data name="Ext.Row.MoveToUser" xml:space="preserve">
+    <value>转为当前用户</value>
+  </data>
   <data name="Ext.Empty.Title.Search" xml:space="preserve">
     <value>没有匹配的扩展</value>
   </data>
@@ -2767,19 +2785,52 @@
     <value>自带的 {0} 个扩展不在 third-party 里，打开右上角「显示系统扩展」就能看到。</value>
   </data>
   <data name="Ext.Footer" xml:space="preserve">
-    <value>停用扩展只改配置、不删文件；删除会移除整个扩展目录，无法撤销。</value>
+    <value>停用只改配置、不删文件；删除会移除整个扩展目录，无法撤销；转移作用域会直接移动整个目录。</value>
   </data>
   <data name="Ext.Action.CheckUpdate" xml:space="preserve">
     <value>检查更新</value>
   </data>
   <data name="Ext.Summary.Base" xml:space="preserve">
-    <value>共 {0} 个 · 第三方 {1} 个 · {2} 个已启用</value>
+    <value>共 {0} 个 · 全局 {1} 个 · 当前用户 {2} 个 · {3} 个已启用</value>
   </data>
   <data name="Ext.Summary.Pending" xml:space="preserve">
     <value> · {0} 个待更新</value>
   </data>
   <data name="Ext.Summary.Disabled" xml:space="preserve">
     <value>{0} 个已停用</value>
+  </data>
+  <data name="Ext.Move.Dialog.Title" xml:space="preserve">
+    <value>转移扩展</value>
+  </data>
+  <data name="Ext.Move.Dialog.Body" xml:space="preserve">
+    <value>将把整个扩展目录移动到「{0}」：
+{1}
+
+移动期间请先停止酒馆；目标位置已有同名目录时不会覆盖。</value>
+  </data>
+  <data name="Ext.Move.Dialog.Confirm" xml:space="preserve">
+    <value>转移</value>
+  </data>
+  <data name="Ext.Move.Ok.Title" xml:space="preserve">
+    <value>已转移扩展</value>
+  </data>
+  <data name="Ext.Move.Ok.Body" xml:space="preserve">
+    <value>{0} 已移动到「{1}」。</value>
+  </data>
+  <data name="Ext.Move.Running" xml:space="preserve">
+    <value> 酒馆正在运行，重启后才会从新位置加载。</value>
+  </data>
+  <data name="Ext.Move.Fail.Title" xml:space="preserve">
+    <value>没能转移扩展</value>
+  </data>
+  <data name="Ext.Move.Conflict" xml:space="preserve">
+    <value>目标位置已有同名扩展：{0}。请先删除或重命名其中一个。</value>
+  </data>
+  <data name="Ext.Move.SourceMissing" xml:space="preserve">
+    <value>源扩展目录不存在，可能已被移动或删除。</value>
+  </data>
+  <data name="Ext.Move.System" xml:space="preserve">
+    <value>酒馆自带的扩展不能转移作用域。</value>
   </data>
   <data name="Ext.Save.Fail.Title" xml:space="preserve">
     <value>没能保存扩展开关</value>
@@ -4035,6 +4086,9 @@
   <data name="Cfg.Notify.LocateOk" xml:space="preserve">
     <value>已定位配置文件</value>
   </data>
+  <data name="Cfg.Notify.OpenFail" xml:space="preserve">
+    <value>打不开配置文件</value>
+  </data>
   <data name="Cfg.Download.Progress.Mirror" xml:space="preserve">
     <value>正在从 GitCode 镜像下载默认配置，失败会依次回退到加速与直连…</value>
   </data>
@@ -4860,6 +4914,18 @@
   </data>
   <data name="Cmp.Log.Unexpected" xml:space="preserve">
     <value>安装过程中出现未预期的错误</value>
+  </data>
+  <data name="Cmp.Log.RetryBackup" xml:space="preserve">
+    <value>移走旧版本第 {0} 次失败，稍后重试：{1}</value>
+  </data>
+  <data name="Cmp.Log.RetryMove" xml:space="preserve">
+    <value>移动到内置环境第 {0} 次失败，稍后重试：{1}</value>
+  </data>
+  <data name="Cmp.SwapFail.Title" xml:space="preserve">
+    <value>无法把程序移动到内置环境，请关闭占用文件的程序后重试。</value>
+  </data>
+  <data name="Cmp.SwapFail.Hint" xml:space="preserve">
+    <value>系统返回：{0}。常见原因是杀毒软件正在扫描刚解压的文件，或终端 / Git 客户端 / 编辑器占用了旧版本目录。</value>
   </data>
   <data name="Cmp.Stage.InstallFail" xml:space="preserve">
     <value>安装失败</value>
@@ -7374,5 +7440,149 @@
   </data>
   <data name="Settings.Terminal.Hint.Missing" xml:space="preserve">
     <value>设置里那档本机没有装，已改用 {0}</value>
+  </data>
+  <data name="Settings.Row.DataDir.PickTitle" xml:space="preserve">
+    <value>选择数据存放目录</value>
+  </data>
+  <data name="DataDir.Progress.Title" xml:space="preserve">
+
+    <value>正在迁移数据</value>
+
+  </data>
+
+  <data name="DataDir.Progress.Subtitle" xml:space="preserve">
+
+    <value>启动器会保持打开，完成后立即生效</value>
+
+  </data>
+
+  <data name="DataDir.Progress.Preparing" xml:space="preserve">
+
+    <value>正在统计要移动的文件…</value>
+
+  </data>
+
+  <data name="DataDir.Progress.Item" xml:space="preserve">
+
+    <value>正在移动：{0}</value>
+
+  </data>
+
+  <data name="DataDir.Progress.Finishing" xml:space="preserve">
+
+    <value>正在收尾…</value>
+
+  </data>
+
+  <data name="DataDir.ErrorOk" xml:space="preserve">
+
+    <value>确定</value>
+
+  </data>
+
+  <data name="DataDir.MoveError.Generic" xml:space="preserve">
+
+    <value>未知错误</value>
+
+  </data>
+
+  <data name="DataDir.MoveError.HelperExited" xml:space="preserve">
+
+    <value>迁移助手异常退出。</value>
+
+  </data>
+
+  <data name="DataDir.Done.AdminSubtitle" xml:space="preserve">
+    <value>新目录需要管理员权限</value>
+  </data>
+  <data name="DataDir.Done.AdminBody" xml:space="preserve">
+    <value>数据已移动到：{0}
+新目录只有管理员能写入，点下面的按钮会以管理员身份重新打开启动器。</value>
+  </data>
+  <data name="DataDir.Done.RestartAdmin" xml:space="preserve">
+    <value>以管理员身份重新打开</value>
+  </data>
+  <data name="DataDir.RelaunchAdmin.Failed.Title" xml:space="preserve">
+    <value>请以管理员身份重新打开</value>
+  </data>
+  <data name="DataDir.RelaunchAdmin.Failed.Body" xml:space="preserve">
+    <value>数据已在新位置。新目录需要管理员权限，请手动以管理员身份打开启动器，否则设置与日志写不进去。</value>
+  </data>
+  <data name="DataDir.Confirm.Title" xml:space="preserve">
+    <value>更改数据存放目录</value>
+  </data>
+  <data name="DataDir.Confirm.Subtitle" xml:space="preserve">
+    <value>整个启动器的数据会被剪切到新位置</value>
+  </data>
+  <data name="DataDir.Confirm.Body" xml:space="preserve">
+    <value>旧位置：{0}
+新位置：{1}
+
+启动器的全部数据（设置、内置环境、内置酒馆实例、data、日志等）会整体剪切到新位置（不是复制，旧位置不留副本）。迁移期间启动器保持打开，完成后立即生效。</value>
+  </data>
+  <data name="DataDir.Confirm.Move" xml:space="preserve">
+    <value>开始迁移</value>
+  </data>
+  <data name="DataDir.MoveError.Subtitle" xml:space="preserve">
+
+    <value>数据没有移动，启动器可以继续正常使用</value>
+
+  </data>
+
+  <data name="DataDir.MoveError.Body" xml:space="preserve">
+    <value>无法把数据移动到新位置，旧位置的数据保持不变。
+{0}</value>
+  </data>
+  <data name="DataDir.Done.Title" xml:space="preserve">
+    <value>数据目录已更改</value>
+  </data>
+  <data name="DataDir.Done.Subtitle" xml:space="preserve">
+    <value>已立即生效，无需重启</value>
+  </data>
+  <data name="DataDir.Done.Body" xml:space="preserve">
+    <value>数据已移动到：{0}
+角色卡、配置、实例与内置环境都会从新位置读取。</value>
+  </data>
+  <data name="DataDir.Notify.Nested.Title" xml:space="preserve">
+    <value>不能选择这里</value>
+  </data>
+  <data name="DataDir.Notify.Nested.Body" xml:space="preserve">
+    <value>新目录不能是当前数据目录本身，也不能是它的上级或子目录。</value>
+  </data>
+  <data name="DataDir.Notify.Running.Title" xml:space="preserve">
+    <value>请先停止酒馆</value>
+  </data>
+  <data name="DataDir.Notify.Running.Body" xml:space="preserve">
+    <value>酒馆运行时会占用数据文件，请先停止酒馆再更改存放目录。</value>
+  </data>
+  <data name="DataDir.Notify.NotEmpty.Title" xml:space="preserve">
+    <value>目标目录不为空</value>
+  </data>
+  <data name="DataDir.Notify.NotEmpty.Body" xml:space="preserve">
+    <value>新目录里已经有文件，迁移可能覆盖数据。请选择一个空文件夹。</value>
+  </data>
+  <data name="DataDir.Notify.Canceled.Title" xml:space="preserve">
+    <value>已取消</value>
+  </data>
+  <data name="DataDir.Notify.Canceled.Body" xml:space="preserve">
+    <value>没有取得管理员权限，数据未迁移。</value>
+  </data>
+  <data name="DataDir.Notify.Failed.Title" xml:space="preserve">
+    <value>迁移失败</value>
+  </data>
+  <data name="DataDir.Notify.RegistryFail.Title" xml:space="preserve">
+    <value>写不了设置</value>
+  </data>
+  <data name="DataDir.Notify.RegistryFail.Body" xml:space="preserve">
+    <value>数据已移动到 {0}，但写入注册表失败：{1}。请检查权限后重试。</value>
+  </data>
+  <data name="Run.Log.Pm2Elevate" xml:space="preserve">
+    <value>已结束低权限的 PM2 后台进程，接下来酒馆会以管理员权限启动</value>
+  </data>
+  <data name="Admin.Badge" xml:space="preserve">
+    <value>管理员</value>
+  </data>
+  <data name="Admin.ToolTip" xml:space="preserve">
+    <value>启动器正以管理员身份运行，启动酒馆也会使用管理员权限</value>
   </data>
 </root>

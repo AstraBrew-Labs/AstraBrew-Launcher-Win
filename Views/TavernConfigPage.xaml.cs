@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -1214,10 +1215,57 @@ namespace AstraBrew_Launcher.Views
 
         private void OpenConfigFile_Click(object sender, RoutedEventArgs e)
         {
-            Notify(
-                L.Get("Cfg.Notify.LocateOk"),
-                GlobalTavernConfig.ActivePath,
-                NotifySeverity.Informational);
+            string path = GlobalTavernConfig.ActivePath;
+
+            if (!File.Exists(path))
+            {
+                Notify(L.Get("Cfg.Notify.OpenFail"), path, NotifySeverity.Error);
+                return;
+            }
+
+            Exception? primaryError = null;
+
+            // 有可用的系统关联（例如 VS Code / Notepad++）就交给默认程序；
+            // 没关联时 ShellExecute 只会弹出「打开方式」选择框，不会真的打开文件，
+            // 这种情况直接落到记事本，保证点一下就能看到内容。
+            if (ShellFile.HasUsableAssociation(path))
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = path,
+                        UseShellExecute = true,
+                    });
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    primaryError = ex;
+                }
+            }
+
+            try
+            {
+                var notepad = new ProcessStartInfo("notepad.exe")
+                {
+                    UseShellExecute = false,
+                };
+                notepad.ArgumentList.Add(path);
+                Process.Start(notepad);
+            }
+            catch (Exception fallback)
+            {
+                string detail = primaryError is null
+                    ? fallback.Message
+                    : $"{primaryError.Message} / {fallback.Message}";
+                RuntimeLog.Error(
+                    $"config open failed: {primaryError?.GetType().Name ?? "no-association"}: {primaryError?.Message ?? "n/a"}; notepad: {fallback.Message}");
+                Notify(
+                    L.Get("Cfg.Notify.OpenFail"),
+                    detail,
+                    NotifySeverity.Error);
+            }
         }
 
         // ==================== 首次使用：获取默认配置 ====================
@@ -1233,7 +1281,7 @@ namespace AstraBrew_Launcher.Views
             ConfigMask.Visibility = GlobalTavernConfig.HasGlobalConfig
                 ? Visibility.Collapsed
                 : Visibility.Visible;
-            MaskPathText.Text = GlobalTavernConfig.GlobalPath;
+            MaskPathText.Text = GlobalTavernConfig.ActivePath;
         }
 
         private async void FetchConfig_Click(object sender, RoutedEventArgs e)
@@ -1330,7 +1378,7 @@ namespace AstraBrew_Launcher.Views
                 Title = L.Get("Cfg.Import.Dialog.Title"),
                 Content = new TextBlock
                 {
-                    Text = L.F("Cfg.Import.Dialog.Body", Path.GetFileName(picked), GlobalTavernConfig.GlobalPath),
+                    Text = L.F("Cfg.Import.Dialog.Body", Path.GetFileName(picked), GlobalTavernConfig.ActivePath),
                     TextWrapping = TextWrapping.Wrap,
                 },
                 PrimaryButtonText = L.Get("Cfg.Import.Overwrite"),
@@ -1353,7 +1401,7 @@ namespace AstraBrew_Launcher.Views
                     MarkClean();
                     Notify(
                         L.Get("Cfg.Notify.Imported.Title"),
-                        L.F("Cfg.Notify.Imported.Body", fileName, GlobalTavernConfig.GlobalPath),
+                        L.F("Cfg.Notify.Imported.Body", fileName, GlobalTavernConfig.ActivePath),
                         NotifySeverity.Success);
                 }
                 else if (choice == ContentDialogResult.Secondary)

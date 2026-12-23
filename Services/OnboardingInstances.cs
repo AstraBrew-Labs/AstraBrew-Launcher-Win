@@ -206,7 +206,24 @@ namespace AstraBrew_Launcher.Services
 
             TavernInstances.Use(instance);
 
-            return ReferenceEquals(TavernInstances.Current, instance);
+            if (!ReferenceEquals(TavernInstances.Current, instance))
+            {
+                return false;
+            }
+
+            if (!instance.IsBuiltin)
+            {
+                // 已有本地酒馆自带的 config.yaml 时默认沿用「当前实例」数据：它自己的角色卡、
+                // 设置与配置本就在实例目录下，强制走全局目录等于让用户面对空白数据和一次多余的配置下载。
+                // 如果全局目录已经有配置（例如刚从旧版迁移过来），保持全局不动。
+                if (!GlobalTavernConfig.HasGlobalConfig
+                    && File.Exists(Path.Combine(instance.Path, "config.yaml")))
+                {
+                    LauncherSettings.SetDataLocation(DataLocationMode.CurrentInstance);
+                }
+            }
+
+            return true;
         }
     }
 }

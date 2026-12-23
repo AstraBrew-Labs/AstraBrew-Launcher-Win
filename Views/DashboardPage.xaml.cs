@@ -1116,7 +1116,7 @@ namespace AstraBrew_Launcher.Views
 
             try
             {
-                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+                ShellFile.OpenFolder(path);
                 AppNotify.Success(L.Get("Dash.DataDirOpened"), path);
             }
             catch (Exception ex)

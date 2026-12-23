@@ -11,6 +11,14 @@ using System.Threading.Tasks;
 
 namespace AstraBrew_Launcher.Services
 {
+    /// <summary>扩展的作用域：全局（实例共享）、当前用户（仅默认用户）、系统内置。</summary>
+    public enum ExtensionScope
+    {
+        Global,
+        User,
+        System,
+    }
+
     /// <summary>
     /// 一个真的躺在磁盘上的扩展。
     ///
@@ -36,8 +44,11 @@ namespace AstraBrew_Launcher.Services
         /// <summary>manifest 里声明的依赖扩展名；缺了会在下面标出来。</summary>
         public IReadOnlyList<string> Requires { get; init; } = Array.Empty<string>();
 
-        /// <summary>第三方扩展（third-party 或 data 下的 extensions）；否则是酒馆自带。</summary>
-        public bool IsThirdParty { get; init; }
+        /// <summary>装在哪一作用域。</summary>
+        public ExtensionScope Scope { get; init; }
+
+        /// <summary>第三方扩展（全局或当前用户）；系统扩展为 false。</summary>
+        public bool IsThirdParty => Scope != ExtensionScope.System;
 
         /// <summary>没有 manifest.json，或者清单解析不了——这种扩展酒馆加载时会报错。</summary>
         public bool Broken { get; init; }
@@ -111,6 +122,22 @@ namespace AstraBrew_Launcher.Services
         public static string UserExtensionsRoot(TavernInstance instance) =>
             Path.Combine(instance.Path, "data", "default-user", "extensions");
 
+        /// <summary>
+        /// 当前用户扩展的标准目录：<c>&lt;ResolveUserRoot&gt;\default-user\extensions</c>。
+        /// 全局数据模式下它落在全局数据目录下；实例模式下落在实例的 data 目录下。
+        /// 「转移到当前用户」统一放这里。
+        /// </summary>
+        public static string UserScopeRoot() =>
+            Path.Combine(TavernRuntime.ResolveUserRoot(), "default-user", "extensions");
+
+        /// <summary>某一作用域对应的根目录（转移目标 / 界面提示用）。</summary>
+        public static string ScopeRoot(ExtensionScope scope, TavernInstance instance) => scope switch
+        {
+            ExtensionScope.Global => ThirdPartyRoot(instance),
+            ExtensionScope.User => UserScopeRoot(),
+            _ => BuiltinRoot(instance),
+        };
+
         /// <summary>settings.json 的位置：扩展开关、聊天设置全在这一个文件里。</summary>
         public static string SettingsPath() =>
             Path.Combine(TavernRuntime.ResolveUserRoot(), "default-user", "settings.json");
@@ -136,7 +163,7 @@ namespace AstraBrew_Launcher.Services
             HashSet<string> disabled = ReadDisabledNames();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach ((string root, bool thirdParty, bool requireManifest) in Roots(instance))
+            foreach ((string root, ExtensionScope scope, bool requireManifest) in Roots(instance))
             {
                 if (!Directory.Exists(root))
                 {
@@ -173,12 +200,12 @@ namespace AstraBrew_Launcher.Services
                     {
                         Folder = folder,
                         Path = dir,
+                        Scope = scope,
                         DisplayName = manifest.DisplayName,
                         Version = manifest.Version,
                         Author = manifest.Author,
                         HomePage = manifest.HomePage,
                         Requires = manifest.Requires,
-                        IsThirdParty = thirdParty,
                         Broken = !hasManifest || manifest.Failed,
                         IsGitRepo = Directory.Exists(System.IO.Path.Combine(dir, ".git")),
                         Enabled = !disabled.Contains(folder),
@@ -189,26 +216,48 @@ namespace AstraBrew_Launcher.Services
             }
 
             return result
-                .OrderBy(item => item.IsThirdParty)
+                .OrderBy(item => item.Scope switch
+                {
+                    ExtensionScope.Global => 0,
+                    ExtensionScope.User => 1,
+                    _ => 2,
+                })
                 .ThenBy(item => item.DisplayName, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
         }
 
-        /// <summary>四处落点，顺序即优先级。</summary>
-        private static IEnumerable<(string Root, bool ThirdParty, bool RequireManifest)> Roots(TavernInstance instance)
+        /// <summary>
+        /// 扩展的扫描落点与所属作用域，顺序即优先级。
+        ///
+        /// 全局：安装目录的 <c>third-party</c>（实例所有用户共享）；
+        /// 当前用户：实例 data 的 <c>default-user\extensions</c>、全局数据层的
+        /// <c>default-user\extensions</c>（旧启动器 GUI 迁移过来的个人扩展也在这）以及旧版
+        /// <c>&lt;ResolveUserRoot&gt;\extensions</c>；系统：安装目录自带的扩展。
+        /// </summary>
+        private static IEnumerable<(string Root, ExtensionScope Scope, bool RequireManifest)> Roots(TavernInstance instance)
         {
-            yield return (ThirdPartyRoot(instance), true, false);
-            yield return (UserExtensionsRoot(instance), true, false);
+            var roots = new List<(string Root, ExtensionScope Scope, bool RequireManifest)>();
 
-            // 全局数据模式下 default-user 也可能在配置目录下面
-            string userRoot = TavernRuntime.ResolveUserRoot();
-            string alternate = System.IO.Path.Combine(userRoot, "extensions");
-            if (!PathMatch.IsSame(alternate, UserExtensionsRoot(instance)))
+            void Add(string root, ExtensionScope scope, bool requireManifest)
             {
-                yield return (alternate, true, false);
+                if (roots.Exists(item => PathMatch.IsSame(item.Root, root)))
+                {
+                    return;
+                }
+
+                roots.Add((root, scope, requireManifest));
             }
 
-            yield return (BuiltinRoot(instance), false, true);
+            Add(ThirdPartyRoot(instance), ExtensionScope.Global, false);
+            Add(UserExtensionsRoot(instance), ExtensionScope.User, false);
+            Add(UserScopeRoot(), ExtensionScope.User, false);
+            Add(System.IO.Path.Combine(TavernRuntime.ResolveUserRoot(), "extensions"), ExtensionScope.User, false);
+            Add(BuiltinRoot(instance), ExtensionScope.System, true);
+
+            foreach (var root in roots)
+            {
+                yield return root;
+            }
         }
 
         /// <summary>
@@ -354,6 +403,72 @@ namespace AstraBrew_Launcher.Services
         /// <summary>删除扩展目录（进回收站）。</summary>
         public static Task<(bool Ok, string? Error)> DeleteAsync(TavernExtension extension) =>
             ShellFile.MoveToRecycleBinAsync(extension.Path);
+
+        // ==================== 作用域转移 ====================
+
+        /// <summary>
+        /// 把扩展目录在「全局」与「当前用户」之间转移（剪切整个目录，不复制）。
+        /// 目标位置已有同名目录时拒绝，绝不覆盖——同名多半是同一扩展的另一份。
+        /// 启用/停用状态存在 settings.json 的 disabledExtensions 里，按目录名记，
+        /// 所以移动目录后开关状态自动跟着走。
+        /// </summary>
+        public static Task<(bool Ok, string? Error)> MoveScopeAsync(
+            TavernExtension extension,
+            ExtensionScope targetScope,
+            TavernInstance instance) => Task.Run(() => MoveScope(extension, targetScope, instance));
+
+        private static (bool Ok, string? Error) MoveScope(
+            TavernExtension extension,
+            ExtensionScope targetScope,
+            TavernInstance instance)
+        {
+            if (extension.Scope == ExtensionScope.System || targetScope == ExtensionScope.System)
+            {
+                return (false, L.Get("Ext.Move.System"));
+            }
+
+            if (extension.Scope == targetScope)
+            {
+                return (true, null);
+            }
+
+            string root = ScopeRoot(targetScope, instance);
+            string target = System.IO.Path.Combine(root, extension.Folder);
+
+            if (!Directory.Exists(extension.Path))
+            {
+                return (false, L.Get("Ext.Move.SourceMissing"));
+            }
+
+            if (Directory.Exists(target) || File.Exists(target))
+            {
+                return (false, L.F("Ext.Move.Conflict", target));
+            }
+
+            try
+            {
+                Directory.CreateDirectory(root);
+                DirectoryMover.MoveDirectory(extension.Path, target);
+                return (true, null);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 移动器内部已回滚；这里只兜底清掉可能残留的空目标目录，
+                // 非空目标说明回滚不完整（文件还在目标里），留着比删掉安全。
+                try
+                {
+                    if (Directory.Exists(target) && !Directory.EnumerateFileSystemEntries(target).Any())
+                    {
+                        Directory.Delete(target, recursive: false);
+                    }
+                }
+                catch (Exception)
+                {
+                }
+
+                return (false, ex.Message);
+            }
+        }
 
         // ==================== 更新检查 ====================
 

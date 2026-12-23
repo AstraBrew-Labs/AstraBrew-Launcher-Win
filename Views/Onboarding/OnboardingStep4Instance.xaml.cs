@@ -94,6 +94,7 @@ namespace AstraBrew_Launcher.Views.Onboarding
             InstallBuiltinButton.Visibility = Visibility.Visible;
 
             LocalListHost.Children.Clear();
+            ScanButton.Content = L.Get("Setup.S4.Scan.Button");
             ScanStatusText.Text = L.Get("Setup.S4.Scan.Hint");
 
             OptionLocal.IsChecked = false;
@@ -127,7 +128,8 @@ namespace AstraBrew_Launcher.Views.Onboarding
 
             if (local)
             {
-                RenderLocals();
+                // 直接点「本地」进来时 ScanButton 从未刷新过文案，不初始化会是一颗空按钮
+                Scan_Changed(this, EventArgs.Empty);
                 StateText.Text = L.Get("Setup.S4.State.Scan");
                 return;
             }

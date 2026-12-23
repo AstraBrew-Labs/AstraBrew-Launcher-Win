@@ -643,11 +643,29 @@ internal sealed class UpdateWindow : IProgressSink, IDisposable
     {
         try
         {
-            Process.Start(new ProcessStartInfo("explorer.exe")
+            // 用外壳 API 定位日志文件：拼 explorer.exe /select, 这种命令行在部分机器上会被无视参数
+            IntPtr pidl = NativeMethods.ILCreateFromPathW(Log.Path);
+            if (pidl != IntPtr.Zero)
             {
-                UseShellExecute = true,
-                ArgumentList = { "/select,", Log.Path },
-            });
+                try
+                {
+                    if (NativeMethods.SHOpenFolderAndSelectItems(pidl, 0, IntPtr.Zero, 0) == 0)
+                    {
+                        return;
+                    }
+                }
+                finally
+                {
+                    NativeMethods.ILFree(pidl);
+                }
+            }
+
+            // 定位不了就直接打开日志所在目录
+            string? dir = System.IO.Path.GetDirectoryName(Log.Path);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true, Verb = "open" });
+            }
         }
         catch (Exception ex)
         {

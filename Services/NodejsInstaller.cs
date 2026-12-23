@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,7 +21,7 @@ namespace AstraBrew_Launcher.Services
         public const string Version = "v22.20.0";
 
         /// <summary>内置 Node.js 的落盘位置：<c>%AppData%\AstraBrew Launcher\bin\nodejs</c>。</summary>
-        public static string InstallRoot { get; } = Path.Combine(AppPaths.RoamingRoot, "bin", "nodejs");
+        public static string InstallRoot => Path.Combine(AppPaths.RoamingRoot, "bin", "nodejs");
 
         /// <summary>下载源名字，供界面在失败时说明「都试过了」。</summary>
         public static string SourceNames => Spec.SourceNames;

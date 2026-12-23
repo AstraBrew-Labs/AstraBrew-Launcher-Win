@@ -65,13 +65,22 @@ namespace AstraBrew_Launcher
 
         protected override void OnLaunched(LaunchActivatedEventArgs args)
         {
+            // 迁移助手模式：等旧进程退出 → 把整个根目录剪切到新位置 → 写注册表 → 拉起新启动器。
+            // 必须在 RuntimeLog / UpdateGate / 单实例之前拦下来，不建窗口，处理完直接退出。
+            string[] commandLine = Environment.GetCommandLineArgs();
+            if (DataDirMigration.IsMoveRequest(commandLine))
+            {
+                Environment.Exit(DataDirMigration.RunHelper(commandLine));
+                return;
+            }
+
             // 日志会话要最先开：后面任何一步出错（协议注册、单实例、窗口创建）都得留痕。
             // 它自己会先清理过期文件，失败也静默，不会挡住启动。
             RuntimeLog.StartSession();
 
             // 更新进行中：更新器还活着的时候，绝不能再去动注册表、抢单实例锁或开第二个窗口
             // （那时候程序目录正在被改名/替换，再启动就是半成品）。
-            UpdateGate.GateResult gate = UpdateGate.Inspect(Environment.GetCommandLineArgs());
+            UpdateGate.GateResult gate = UpdateGate.Inspect(commandLine);
             if (gate.State == UpdateGate.GateState.Blocked)
             {
                 RuntimeLog.Info("startup blocked: update in progress");
@@ -80,7 +89,7 @@ namespace AstraBrew_Launcher
             }
 
             // 浏览器点 launcher-astrabrew:// 时，Windows 会把链接当命令行参数塞进来
-            string? deepLink = UriScheme.FindInArgs(Environment.GetCommandLineArgs());
+            string? deepLink = UriScheme.FindInArgs(commandLine);
 
             // 免安装版没有安装程序，协议注册靠这里每次启动自查一遍（已安装版由 MSI 负责）
             UriScheme.EnsureRegistered();

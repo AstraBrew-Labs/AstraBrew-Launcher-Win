@@ -74,7 +74,83 @@ public sealed record Pm2LaunchSpec(
         public const string NamePrefix = "astrabrew-tavern-";
 
         /// <summary>PM2 自己的输出落到这里（不与我们按天滚动的运行日志混在一起）。</summary>
-        public static string LogFolder { get; } = Path.Combine(RuntimeLog.FolderPath, "pm2");
+        public static string LogFolder => Path.Combine(RuntimeLog.FolderPath, "pm2");
+
+        /// <summary>
+        /// 启动器本身是管理员时，保证接下来跑酒馆的 PM2 daemon 也有管理员权限。
+        ///
+        /// PM2 的 app 由 daemon 拉起，子进程继承的是 **daemon** 的令牌而不是本次 CLI 的：
+        /// 如果用户以前从普通权限起过 daemon（它的 pid 记在 PM2_HOME\pm2.pid），
+        /// 这次即便用管理员启动器调 <c>pm2 start</c>，酒馆也只会拿到普通权限。
+        /// 发现 daemon 在但没提权时先 <c>pm2 kill</c> 掉它（连同其托管的旧进程），
+        /// 下一步 <c>pm2 start</c> 就会从提权进程重新拉起一个管理员 daemon。
+        /// </summary>
+        /// <returns>真的结束了一个低权限 daemon 时返回 true。</returns>
+        public static async Task<bool> EnsureElevatedDaemonAsync(CancellationToken token = default)
+        {
+            if (!Elevation.IsElevated)
+            {
+                return false;
+            }
+
+            int daemonPid = ReadDaemonPid();
+            if (daemonPid <= 0 || !IsProcessAlive(daemonPid))
+            {
+                return false;
+            }
+
+            if (Elevation.IsProcessElevated(daemonPid))
+            {
+                return false;
+            }
+
+            RuntimeLog.Info($"pm2 daemon pid {daemonPid} is not elevated; restarting it elevated");
+
+            Pm2Result kill = await RunAsync(new[] { "kill" }, TimeSpan.FromSeconds(15), token)
+                .ConfigureAwait(false);
+
+            // 等旧 daemon 真的退掉：不然 pm2 start 又可能连回它
+            for (int attempt = 0; attempt < 30 && IsProcessAlive(daemonPid); attempt++)
+            {
+                await Task.Delay(100, token).ConfigureAwait(false);
+            }
+
+            return true;
+        }
+
+        private static string DaemonPidPath => Path.Combine(Pm2Installer.HomePath, "pm2.pid");
+
+        private static int ReadDaemonPid()
+        {
+            try
+            {
+                string path = DaemonPidPath;
+                if (!File.Exists(path))
+                {
+                    return 0;
+                }
+
+                string text = File.ReadAllText(path).Trim();
+                return int.TryParse(text, out int pid) && pid > 0 ? pid : 0;
+            }
+            catch (Exception)
+            {
+                return 0;
+            }
+        }
+
+        private static bool IsProcessAlive(int pid)
+        {
+            try
+            {
+                using Process process = Process.GetProcessById(pid);
+                return !process.HasExited;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
 
         /// <summary>能用：包装好了，且有 node 可以拿来跑 pm2。</summary>
         public static bool IsAvailable =>

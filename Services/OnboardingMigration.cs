@@ -112,30 +112,75 @@ namespace AstraBrew_Launcher.Services
 
         private const string LegacyBackupPrefix = ".migrate-old-";
 
-        /// <summary>旧版启动器的数据根（也是一个酒馆启动器，目录名固定）。</summary>
-        public static string GuiDataRoot
+        /// <summary>
+        /// 旧版「酒馆启动器 GUI」可能使用的数据目录候选（按目录名 + <c>data\st_data</c>）。
+        ///
+        /// 老 Python 版用 <c>SillyTavern Launcher GUI</c>，Tauri 版用包标识
+        /// <c>com.sillytavern-launcher-gui</c>，早期版还叫过 <c>sillytavern-launcher</c>；
+        /// 只认其中一个会让真实装着旧版 GUI 的用户被提示「没找到」。
+        /// </summary>
+        public static IReadOnlyList<string> GuiDataRoots
         {
             get
             {
-                string appData = Path.GetDirectoryName(AppPaths.RoamingRoot) ?? AppPaths.RoamingRoot;
-                return Path.Combine(appData, "SillyTavern Launcher GUI", "data", "st_data");
+                string appData = Path.GetDirectoryName(AppPaths.DefaultRoot) ?? AppPaths.DefaultRoot;
+                return new[]
+                {
+                    Path.Combine(appData, "SillyTavern Launcher GUI", "data", "st_data"),
+                    Path.Combine(appData, "com.sillytavern-launcher-gui", "data", "st_data"),
+                    Path.Combine(appData, "sillytavern-launcher", "data", "st_data"),
+                };
             }
         }
 
-        /// <summary>旧版本的数据根：正好就是本启动器的根目录。</summary>
-        public static string LegacyRoot => AppPaths.RoamingRoot;
+        /// <summary>默认展示用的旧版 GUI 数据目录（第一个候选）。</summary>
+        public static string GuiDataRoot => GuiDataRoots[0];
+
+        /// <summary>旧版本的数据根：出厂默认根目录（不随用户自定义存放位置变化）。</summary>
+        public static string LegacyRoot => AppPaths.DefaultRoot;
 
         /// <summary>GUI 迁移的目标：设置里那个「全局数据目录」。</summary>
         public static string GuiTargetRoot => GlobalTavernConfig.GlobalDataRoot;
 
         // ==================== 计划 ====================
 
-        /// <summary>默认位置有没有可迁移的数据。命中判据：目录在、且里面有 config.yaml。</summary>
+        /// <summary>
+        /// 常见位置有没有可迁移的数据。命中判据：目录在、且里面有 config.yaml。
+        /// 多个候选都存在时取 config.yaml 最近修改的那一份（最可能是用户刚用过的那套旧 GUI）。
+        /// </summary>
         public static bool TryFindGuiData(out string root)
         {
             root = GuiDataRoot;
+            DateTime newest = DateTime.MinValue;
+            bool found = false;
 
-            return Directory.Exists(root) && File.Exists(Path.Combine(root, "config.yaml"));
+            foreach (string candidate in GuiDataRoots)
+            {
+                string config = Path.Combine(candidate, "config.yaml");
+
+                try
+                {
+                    if (!File.Exists(config))
+                    {
+                        continue;
+                    }
+
+                    DateTime written = File.GetLastWriteTimeUtc(config);
+
+                    if (!found || written > newest)
+                    {
+                        found = true;
+                        newest = written;
+                        root = candidate;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // 单个候选读不到不影响继续看其它候选
+                }
+            }
+
+            return found;
         }
 
         /// <summary>
@@ -262,7 +307,10 @@ namespace AstraBrew_Launcher.Services
         /// </summary>
         public static MigrationPlan PlanLegacy()
         {
+            // 旧版本永远装在出厂默认根里；但重组后的落点必须跟着**当前生效根**走：
+            // 用户把数据根改到别的盘后，bin 与全局数据都在自定义根下，搬到默认根等于白搬。
             string root = LegacyRoot;
+            string targetRoot = AppPaths.RoamingRoot;
             string target = GuiTargetRoot;
 
             if (!Directory.Exists(root))
@@ -273,7 +321,7 @@ namespace AstraBrew_Launcher.Services
             string lib = Path.Combine(root, "lib");
             string nestedData = Path.Combine(root, "data", "sillytavern", "data");
             string legacyConfig = Path.Combine(root, "config.json");
-            string bin = Path.Combine(root, "bin");
+            string bin = Path.Combine(targetRoot, "bin");
 
             bool hasLib = Directory.Exists(lib);
             bool hasNestedData = Directory.Exists(nestedData);
@@ -315,7 +363,7 @@ namespace AstraBrew_Launcher.Services
             // ── data\sillytavern\data\* → data\sillytavern\*：旧版多套了一层 ──
             if (hasNestedData)
             {
-                string outer = Path.Combine(root, "data", "sillytavern");
+                string outer = Path.Combine(targetRoot, "data", "sillytavern");
 
                 foreach (string entry in Directory.EnumerateFileSystemEntries(nestedData))
                 {
@@ -338,7 +386,7 @@ namespace AstraBrew_Launcher.Services
                 notices.Add(L.Get("Mg.ConfigIgnored"));
             }
 
-            string instanceRoot = Path.Combine(root, "sillytavern");
+            string instanceRoot = Path.Combine(targetRoot, "sillytavern");
             if (Directory.Exists(instanceRoot) && !Directory.Exists(Path.Combine(instanceRoot, "node_modules")))
             {
                 notices.Add(L.Get("Mg.NoNodeModules"));
@@ -591,7 +639,7 @@ namespace AstraBrew_Launcher.Services
 
             try
             {
-                Directory.CreateDirectory(Path.Combine(LegacyRoot, "bin"));
+                Directory.CreateDirectory(Path.Combine(AppPaths.RoamingRoot, "bin"));
 
                 foreach (LegacyMove move in moves)
                 {
@@ -703,7 +751,7 @@ namespace AstraBrew_Launcher.Services
             CancellationToken token)
         {
             string current = NodejsInstaller.InstallRoot;
-            string stash = Path.Combine(LegacyRoot, LegacyBackupPrefix + "nodejs-" + DateTime.Now.ToString("HHmmss"));
+            string stash = Path.Combine(AppPaths.RoamingRoot, LegacyBackupPrefix + "nodejs-" + DateTime.Now.ToString("HHmmss"));
 
             bool stashed = false;
 

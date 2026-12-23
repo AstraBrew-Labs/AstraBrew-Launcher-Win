@@ -38,11 +38,11 @@ namespace AstraBrew_Launcher.Services
         /// </summary>
         public static string Key => $"url.{GithubAccel.Prefix}{Target}.insteadOf";
 
-        /// <summary>专属配置文件的路径。</summary>
-        public static string FilePath { get; } = Path.Combine(AppPaths.RoamingRoot, "data", "git", "gitconfig");
+        /// <summary>专属配置文件的路径（随数据存放目录走）。</summary>
+        public static string FilePath => Path.Combine(DataPaths.Root, "git", "gitconfig");
 
         /// <summary>旧版写进用户全局配置的痕迹清理完了没有。</summary>
-        private static string LegacyMarker => Path.Combine(AppPaths.RoamingRoot, "data", "git", ".global-cleaned");
+        private static string LegacyMarker => Path.Combine(DataPaths.Root, "git", ".global-cleaned");
 
         /// <summary>
         /// 给一个即将启动的 git 进程注入 <c>GIT_CONFIG_GLOBAL</c>。

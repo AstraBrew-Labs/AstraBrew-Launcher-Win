@@ -84,11 +84,11 @@ namespace AstraBrew_Launcher.Services
         public static string InstallRoot => TavernInstances.BuiltinInstallRoot;
 
         /// <summary>暂存目录：与正式目录同盘，最后一步是改名而不是复制。</summary>
-        public static string StagingRoot { get; } =
+        public static string StagingRoot =>
             Path.Combine(AppPaths.RoamingRoot, ".sillytavern-staging");
 
         /// <summary>旧版本的临时容身处：换版时先把它改名挪到这里，删不掉也不会影响新版本。</summary>
-        private static string RetiredRoot { get; } =
+        private static string RetiredRoot =>
             Path.Combine(AppPaths.RoamingRoot, ".sillytavern-old");
 
         /// <summary>
@@ -847,19 +847,19 @@ namespace AstraBrew_Launcher.Services
 
                 reporter.Send(TavernInstallStage.Committing, L.Get("Ins.Stage.Retiring"), null, CloneShare + 4.5, force: true);
                 log.Info(L.F("Ins.Log.Retired", retired));
-                Directory.Move(InstallRoot, retired);
+                DirectoryMover.MoveDirectory(InstallRoot, retired);
             }
 
             try
             {
-                Directory.Move(StagingRoot, InstallRoot);
+                DirectoryMover.MoveDirectory(StagingRoot, InstallRoot);
             }
             catch
             {
                 // 新代码没能就位：把旧版本原样挪回去，不让用户平白丢一份能跑的代码
                 if (retired is not null && !Directory.Exists(InstallRoot))
                 {
-                    Directory.Move(retired, InstallRoot);
+                    DirectoryMover.MoveDirectory(retired, InstallRoot);
                     log.Warn(L.Get("Ins.Log.RolledBack"));
                 }
 

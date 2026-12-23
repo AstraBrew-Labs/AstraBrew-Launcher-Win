@@ -34,7 +34,7 @@ namespace AstraBrew_Launcher.Services
             $"https://github.com/caddyserver/caddy/releases/download/v{Version}/caddy_{Version}_windows_{BuildArch}.zip";
 
         /// <summary>内置 Caddy 的落盘位置。</summary>
-        public static string InstallRoot { get; } = Path.Combine(AppPaths.RoamingRoot, "bin", "caddy");
+        public static string InstallRoot => Path.Combine(AppPaths.RoamingRoot, "bin", "caddy");
 
         /// <summary>装好没：压缩包里只有一个 <c>caddy.exe</c>，它在就算数。</summary>
         public static bool IsInstalled => File.Exists(Path.Combine(InstallRoot, "caddy.exe"));

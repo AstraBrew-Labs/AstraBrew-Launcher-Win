@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -25,7 +25,7 @@ namespace AstraBrew_Launcher.Services
     public static class ConsoleArchive
     {
         /// <summary>存档路径：<c>logs\runtime\console.log</c>（固定一份，不按天切）。</summary>
-        public static string FilePath { get; } = Path.Combine(RuntimeLog.FolderPath, "console.log");
+        public static string FilePath => Path.Combine(RuntimeLog.FolderPath, "console.log");
 
         /// <summary>超过这个大小就在会话开始时裁到 <see cref="KeepBytes"/>：只留最近的一段。</summary>
         private const long TrimThresholdBytes = 2L * 1024 * 1024;

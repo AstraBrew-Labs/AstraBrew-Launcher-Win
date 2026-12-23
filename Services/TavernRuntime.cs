@@ -211,14 +211,7 @@ namespace AstraBrew_Launcher.Services
                 : ReadPort(ResolveConfigPath());
 
         /// <summary>当前生效的配置文件路径（全局模式是 <c>data/sillytavern/config.yaml</c>）。</summary>
-        public static string ResolveConfigPath()
-        {
-            TavernInstance instance = TavernInstances.Current;
-
-            return LauncherSettings.DataLocation == DataLocationMode.Global
-                ? GlobalTavernConfig.ActivePath
-                : Path.Combine(instance.Path, "config.yaml");
-        }
+        public static string ResolveConfigPath() => GlobalTavernConfig.ActivePath;
 
         /// <summary>
         /// 当前生效的数据目录：角色卡、扩展、聊天记录都在这下面。
@@ -229,7 +222,7 @@ namespace AstraBrew_Launcher.Services
             TavernInstance instance = TavernInstances.Current;
 
             return LauncherSettings.DataLocation == DataLocationMode.Global
-                ? Path.GetDirectoryName(GlobalTavernConfig.ActivePath) ?? AppPaths.RoamingRoot
+                ? Path.GetDirectoryName(GlobalTavernConfig.ActivePath) ?? Path.Combine(DataPaths.Root, "sillytavern")
                 : instance.Path;
         }
 
@@ -248,12 +241,12 @@ namespace AstraBrew_Launcher.Services
             bool global = LauncherSettings.DataLocation == DataLocationMode.Global;
 
             string preferred = global
-                ? Path.GetDirectoryName(GlobalTavernConfig.ActivePath) ?? AppPaths.RoamingRoot
+                ? Path.GetDirectoryName(GlobalTavernConfig.ActivePath) ?? Path.Combine(DataPaths.Root, "sillytavern")
                 : Path.Combine(TavernInstances.Current.Path, "data");
 
             string alternate = global
                 ? Path.Combine(TavernInstances.Current.Path, "data")
-                : Path.GetDirectoryName(GlobalTavernConfig.ActivePath) ?? AppPaths.RoamingRoot;
+                : Path.GetDirectoryName(GlobalTavernConfig.ActivePath) ?? Path.Combine(DataPaths.Root, "sillytavern");
 
             if (HasUserLayer(preferred))
             {
@@ -460,6 +453,13 @@ namespace AstraBrew_Launcher.Services
 
             if (Pm2Service.IsAvailable)
             {
+                // 启动器是管理员时，PM2 daemon 也必须是管理员，否则酒馆由低权限 daemon 拉起
+                if (pm2Wanted && Elevation.IsElevated
+                    && await Pm2Service.EnsureElevatedDaemonAsync().ConfigureAwait(false))
+                {
+                    AddLogKey(TavernLogKind.Info, "Run.Log.Pm2Elevate");
+                }
+
                 Pm2App? existing = await Pm2Service.FindAsync(pm2Name).ConfigureAwait(false);
 
                 // 上一轮关掉启动器后仍在跑：接管，绝不重启——重启会掐断用户正在用的会话
@@ -662,6 +662,8 @@ namespace AstraBrew_Launcher.Services
                 Raise();
             }
 
+            // 启动器自身是管理员时，UseShellExecute=false 派生的 node 直接继承提权令牌，
+            // 酒馆进程自然也是管理员（不能用 Verb=runas：那样会丢掉 stdout/stderr 重定向）。
             var startInfo = new ProcessStartInfo(node)
             {
                 WorkingDirectory = instance.Path,
@@ -1770,7 +1772,7 @@ namespace AstraBrew_Launcher.Services
             if (LauncherSettings.DataLocation == DataLocationMode.Global)
             {
                 string config = GlobalTavernConfig.ActivePath;
-                return (config, Path.GetDirectoryName(config) ?? AppPaths.RoamingRoot);
+                return (config, Path.GetDirectoryName(config) ?? Path.Combine(DataPaths.Root, "sillytavern"));
             }
 
             return (Path.Combine(instance.Path, "config.yaml"), null);

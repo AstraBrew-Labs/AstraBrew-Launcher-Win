@@ -28,7 +28,7 @@ namespace AstraBrew_Launcher.Services
         public const int SchemaVersion = 1;
 
         /// <summary>设置文件完整路径（界面上要显示时直接用它，不要显示 %AppData%）。</summary>
-        public static string FilePath { get; } = Path.Combine(AppPaths.RoamingRoot, "settings.toml");
+        public static string FilePath => Path.Combine(AppPaths.RoamingRoot, "settings.toml");
 
         /// <summary>一次写盘成功。</summary>
         public static event EventHandler? Saved;
@@ -41,6 +41,12 @@ namespace AstraBrew_Launcher.Services
         private static Timer? _timer;
         private static string? _pending;
         private static bool _attached;
+
+        /// <summary>
+        /// 数据根迁移期间暂停落盘：旧 settings.toml 要先被搬走，期间不能再往旧路径写，
+        /// 否则旧位置会凭空长出一个新的 settings.toml。挂起的写入等 <see cref="Resume"/> 后落到新根目录。
+        /// </summary>
+        private static bool _suspended;
 
         // ==================== 枚举 ↔ 文本 ====================
         // 顺序即设置页里分段选择器的顺序，改顺序会同时改掉旧配置的含义，别动。
@@ -482,8 +488,40 @@ namespace AstraBrew_Launcher.Services
             lock (Gate)
             {
                 _pending = text;
+
+                if (_suspended)
+                {
+                    // 迁移期间挂起：只记下待写内容，Resume 时统一刷到新根目录
+                    return;
+                }
+
                 _timer ??= new Timer(_ => Flush(), null, Timeout.Infinite, Timeout.Infinite);
                 _timer.Change(SaveDelay, Timeout.Infinite);
+            }
+        }
+
+        /// <summary>迁移数据根前暂停写盘：停掉防抖定时器，之后的写入只挂起不落盘。</summary>
+        public static void Suspend()
+        {
+            lock (Gate)
+            {
+                _suspended = true;
+                _timer?.Change(Timeout.Infinite, Timeout.Infinite);
+            }
+        }
+
+        /// <summary>迁移完成（或失败回滚）后恢复：已挂起的写入立刻刷到当前生效的根目录。</summary>
+        public static void Resume()
+        {
+            lock (Gate)
+            {
+                _suspended = false;
+
+                if (_pending is not null)
+                {
+                    _timer ??= new Timer(_ => Flush(), null, Timeout.Infinite, Timeout.Infinite);
+                    _timer.Change(0, Timeout.Infinite);
+                }
             }
         }
 
@@ -511,6 +549,12 @@ namespace AstraBrew_Launcher.Services
             string? text;
             lock (Gate)
             {
+                if (_suspended)
+                {
+                    // 迁移期间不落盘：待写内容留着，Resume 之后再写
+                    return;
+                }
+
                 text = _pending;
                 _pending = null;
             }

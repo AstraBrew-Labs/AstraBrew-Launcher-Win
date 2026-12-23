@@ -114,9 +114,16 @@
                                 <TextBlock x:Name="TargetInstanceChipText" Style="{StaticResource MetaChipTextStyle}" />
                             </Border>
                         </StackPanel>
-                        <!--  路径在代码里按当前实例的 third-party 目录填充，避免写死用户名  -->
+                        <!--  路径在代码里按当前实例与用户层填充，避免写死用户名  -->
                         <TextBlock
                             x:Name="TargetPathText"
+                            VerticalAlignment="Center"
+                            FontFamily="Consolas"
+                            FontSize="11"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            x:Name="UserTargetPathText"
                             VerticalAlignment="Center"
                             FontFamily="Consolas"
                             FontSize="11"
@@ -303,6 +310,26 @@
                                                     <TextBlock Style="{StaticResource MetaChipTextStyle}" Text="{x:Bind VersionLabel}" />
                                                 </Border>
 
+                                                <Border
+                                                    Style="{StaticResource StatePillStyle}"
+                                                    Background="#1F2B88D8"
+                                                    Visibility="{x:Bind GlobalVisibility}">
+                                                    <TextBlock
+                                                        Style="{StaticResource StatePillTextStyle}"
+                                                        Foreground="#FF2B88D8"
+                                                        controls:Loc.Text="Ext.Scope.Global" />
+                                                </Border>
+
+                                                <Border
+                                                    Style="{StaticResource StatePillStyle}"
+                                                    Background="#1F8E44DC"
+                                                    Visibility="{x:Bind UserVisibility}">
+                                                    <TextBlock
+                                                        Style="{StaticResource StatePillTextStyle}"
+                                                        Foreground="#FF8E44DC"
+                                                        controls:Loc.Text="Ext.Scope.User" />
+                                                </Border>
+
                                                 <Border Style="{StaticResource MetaChipStyle}" Visibility="{x:Bind RequiresVisibility}">
                                                     <TextBlock Style="{StaticResource MetaChipTextStyle}" Text="{x:Bind RequiresLabel}" />
                                                 </Border>
@@ -360,6 +387,24 @@
                                                         <StackPanel Orientation="Horizontal" Spacing="5">
                                                             <FontIcon FontSize="11" Glyph="&#xE8B7;" />
                                                             <TextBlock FontSize="11" controls:Loc.Text="Ext.Row.OpenDir" />
+                                                        </StackPanel>
+                                                    </HyperlinkButton>
+                                                    <HyperlinkButton
+                                                        Padding="6,2"
+                                                        Click="RowMoveScope_Click"
+                                                        Visibility="{x:Bind MoveToGlobalVisibility}">
+                                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                                            <FontIcon FontSize="11" Glyph="&#xE8AB;" />
+                                                            <TextBlock FontSize="11" controls:Loc.Text="Ext.Row.MoveToGlobal" />
+                                                        </StackPanel>
+                                                    </HyperlinkButton>
+                                                    <HyperlinkButton
+                                                        Padding="6,2"
+                                                        Click="RowMoveScope_Click"
+                                                        Visibility="{x:Bind MoveToUserVisibility}">
+                                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                                            <FontIcon FontSize="11" Glyph="&#xE8AB;" />
+                                                            <TextBlock FontSize="11" controls:Loc.Text="Ext.Row.MoveToUser" />
                                                         </StackPanel>
                                                     </HyperlinkButton>
                                                 </StackPanel>

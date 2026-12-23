@@ -134,9 +134,8 @@ namespace AstraBrew_Launcher.Services
         /// <summary>Node.js 还没探测出来时显示的占位文案。</summary>
         public static string PendingRuntime => L.Get("Miss.PendingRuntime");
 
-        /// <summary>本地实例清单的落盘位置：<c>%AppData%\AstraBrew Launcher\data\local_instances.json</c>。</summary>
-        public static string LocalStorePath { get; } =
-            Path.Combine(AppPaths.RoamingRoot, "data", "local_instances.json");
+        /// <summary>本地实例清单的落盘位置：<c>&lt;数据目录&gt;\local_instances.json</c>（随数据存放目录走）。</summary>
+        public static string LocalStorePath => Path.Combine(DataPaths.Root, "local_instances.json");
 
         /// <summary>
         /// GitHub 发布列表，按发布时间从新到旧；由版本页加载后写入。
@@ -145,7 +144,7 @@ namespace AstraBrew_Launcher.Services
         private static IReadOnlyList<TavernRelease> _releases = Array.Empty<TavernRelease>();
 
         /// <summary>内置实例的代码目录（全应用唯一一份）。</summary>
-        public static string BuiltinInstallRoot { get; } =
+        public static string BuiltinInstallRoot =>
             Path.Combine(AppPaths.RoamingRoot, "sillytavern");
 
         /// <summary>
@@ -555,6 +554,7 @@ namespace AstraBrew_Launcher.Services
             }
 
             _current = instance;
+            SaveLocal();
             RaiseChanged();
         }
 
@@ -751,6 +751,20 @@ namespace AstraBrew_Launcher.Services
 
                     LocalList.Add(CreateLocal(full, version));
                 }
+
+                // 恢复上次选中的本地实例：只存路径，每次启动仍按磁盘现状重读；
+                // 找不到 / 已被删就保持内置，不会让「当前实例」指到一个不存在的目录。
+                if (!string.IsNullOrWhiteSpace(file.ActivePath))
+                {
+                    foreach (TavernInstance instance in LocalList)
+                    {
+                        if (PathMatch.IsSame(instance.Path, file.ActivePath))
+                        {
+                            _current = instance;
+                            break;
+                        }
+                    }
+                }
             }
             catch (Exception ex) when (ex is IOException
                 or UnauthorizedAccessException
@@ -766,7 +780,10 @@ namespace AstraBrew_Launcher.Services
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(LocalStorePath)!);
 
-                var file = new LocalInstanceFile();
+                var file = new LocalInstanceFile
+                {
+                    ActivePath = _current.IsBuiltin ? string.Empty : _current.Path,
+                };
                 foreach (TavernInstance instance in LocalList)
                 {
                     file.Instances.Add(new LocalInstanceEntry { Path = instance.Path });
@@ -792,6 +809,10 @@ namespace AstraBrew_Launcher.Services
     {
         [JsonPropertyName("instances")]
         public List<LocalInstanceEntry> Instances { get; set; } = new();
+
+        /// <summary>上次选中的本地实例路径；空表示用内置实例。</summary>
+        [JsonPropertyName("active_path")]
+        public string ActivePath { get; set; } = string.Empty;
     }
 
     internal sealed class LocalInstanceEntry

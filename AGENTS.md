@@ -905,7 +905,7 @@ ToolTip 里写清楚去哪装。`PrimaryAction_Click` 里再兜一层同样的�
 - 两版共用同一份状态，**切换只改可见性，不改任何值**：小白版里藏起来的项仍按原设定生效。
   页面侧逻辑集中在 `Views/SettingsPage.xaml.cs` 的 `ApplyLevel()`，新增可隐藏的行/组时
   给元素起个名字并在这里登记，不要另写一份「小白版页面」。
-- 小白版去掉：界面里的缩放与字体、基础里的 CPU 核心/服务器模式/数据存放/全局数据目录、
+- 小白版去掉：界面里的缩放与字体、基础里的 CPU 核心/服务器模式/数据存放/默认数据存放目录、
   整个控制台、网络里的代理；运行环境收成一行结论（Git / Node.js / WebView2
   齐全 = 正常，缺任意一项 = 环境缺失 + 「一键补全」按钮，内置侧一次装齐整套环境）。
   那颗按钮**不是逐个弹窗**：走 `RuntimeSetup.Plan(Builtin, Full, profile)` + `InstallTaskDialog`，
@@ -962,7 +962,10 @@ ToolTip 里写清楚去哪装。`PrimaryAction_Click` 里再兜一层同样的�
   换源细节、HTTP 状态、异常堆栈全进文件；界面只留一句能操作的话
   （「连不上下载源，请检查网络后重试。」），**不要**把日志正文糊进弹窗或 InfoBar。
 - **解压先落暂存目录** `bin\.<name>-staging`，校验关键文件（如 `cmd\git.exe`）存在后再
-  `Directory.Move` 到正式目录。中途失败只清暂存目录，绝不在正式目录留下半个环境——
+  `Directory.Move` 到正式目录。**落位 `Commit` 必须容错**：已有正式目录时先改名到
+  `<name>.old-<时间戳>` 备份（不直接删），暂存目录移动遇占用/杀软扫描按 200ms 递增退避重试 5 次；
+  仍失败则把旧目录换回去，并抛 `ExtractException(Cmp.SwapFail.Title / Hint)` 告知原因与占用可能，
+  不要让它掉进外层泛捕获只显示「安装没能完成」。中途失败只清暂存目录，绝不在正式目录留下半个环境——
   半成品比没装更糟：探测能过，一跑就报错。
 - **超时分两段**：不用 `HttpClient.Timeout`（大包会把正常慢速判死），用「连接 20s + 连续 25s
   无数据」；每次读到数据就重置。进度回调必须限流（约 120ms / 每 1%），
@@ -1364,15 +1367,51 @@ ToolTip 里写清楚去哪装。`PrimaryAction_Click` 里再兜一层同样的�
 状态卡片里**不再显示版本胶囊**：顶部标题栏有「内置 · v1.19.0」，下面还有「当前版本」卡，
 同一件事说三遍只会把状态文字挤窄。版本信息只保留在那两处。
 
-## 全局数据目录（只显示、不可改）
+## 默认数据存放目录（注册表统一管理整个根目录）
 
-设置页「全局数据目录」显示的是 `GlobalTavernConfig.GlobalDataRoot` —— 由配置文件位置推导的
-`…\AstraBrew Launcher\data\sillytavern`，也就是酒馆真正读写的 `--dataRoot`。
+设置页「默认数据存放目录」是**唯一**的数据根入口，行里显示的是 `AppPaths.RoamingRoot`
+（整个根目录，不是只显示 `data` 子目录），旁边有「更改」与打开目录。
+旧的「全局数据目录」行已移除——全局目录只是 `<根目录>\data\sillytavern`，跟着根目录走。
 
-以前这里读的是 `LauncherSettings.GlobalDataPath`（默认 `…\data`，还能「更改」），
-但**没人用它**：真实路径只由 `GlobalTavernConfig.GlobalPath` 决定。于是界面显示 `…\data`、
-实际用的是 `…\data\sillytavern`，改也没反应。现在这个死设置连同 `settings.toml` 的
-`paths.data` 一起删掉，行里只留「打开目录」，说明文字写明「位置固定，随配置文件走」。
+- **路径存注册表**：`HKCU\Software\AstraBrew Launcher` 的 `DataDir` 值（`REG_SZ`，存展开后的绝对根目录）。
+  没有值 / 值非法时回落到出厂默认 `%AppData%\AstraBrew Launcher`；读写集中在 `Services/AppPaths.cs`
+  的 `RoamingRoot` / `WriteRoot`。`DataPaths.Root` 只是 `<RoamingRoot>\data`，不再自己读注册表。
+- 所有派生路径都跟 `AppPaths.RoamingRoot` 走：`settings.toml`、`bin`（Node/Git/PM2/Caddy 内置环境）、
+  `sillytavern`（内置酒馆实例）、`data`（角色卡/预设/世界书/配置/实例清单/扫描统计/gitconfig/winhide）、
+  `logs`、`pm2`、`.sillytavern-staging` 等。`LocalRoot`（`%LocalAppData%` 的 WebView2/缓存）与
+  `TempRoot`（临时下载与 caches）**不跟着搬**。引导迁移里旧版目录/兄弟启动器定位用 `AppPaths.DefaultRoot`。
+- **切换＝整个根目录剪切**：`DataDirMigration.MoveContents` 把旧根目录的顶层条目逐个移到新根目录
+  （跨盘走复制后删源），同名冲突报错并回滚已移动项，旧空目录删除。目标非空且旧目录有数据时拒绝；
+  新旧互为父子目录、酒馆运行中（含 PM2 托管）时拒绝。
+- **迁移时启动器不退出**：设置页先 `SettingsStore.SaveNow()` 把当前设置刷到旧位置，再
+  `SettingsStore.Suspend()` / `RuntimeLog.Suspend()`（关掉日志写句柄、暂停设置落盘，旧根目录里
+  不能再有被本进程占着的文件）。目标可写时在后台线程直接 `MoveContents`；目标需要管理员时
+  以 UAC 拉起无界面助手（`--data-root-move "旧根" "新根" "进度文件" "结果文件"`，`RunHelper`
+  只搬文件、写进度与结果文件，不写注册表），主进程**不退出**，在进度弹窗里轮询进度文件。
+  搬完由主进程 `AppPaths.WriteRoot(newRoot)`（写失败则把数据搬回旧位置）；随后
+  `SettingsStore.Resume()` / `RuntimeLog.Resume()`（按新根目录重新打开），刷新
+  `TavernSettings.ReloadFromActiveConfig()` 与页面上显示的路径。
+- **路径读取必须是动态的**：因为根目录会在运行中转走，所有派生路径都写成
+  `=> Path.Combine(AppPaths.RoamingRoot, …)`，不能在静态初始化里缓存（`SettingsStore.FilePath`、
+  `InstallLog.FolderPath`、`RuntimeLog.FolderPath`、`ActivityLog.FolderPath`、`ConsoleArchive.FilePath`、
+  各 Installer 的 `InstallRoot` / `StagingRoot` / `HomePath` / `CommandPath`、`Pm2Service.LogFolder`、
+  `TavernInstances.BuiltinInstallRoot`、`RuntimeProbe.BuiltinRoots` 都已是属性）。
+- **进度**：`DataDirMigration.MoveContents(old, new, progress)` 的回调是 `MoveProgress(Percent, Item)`，
+  按各顶层条目字节数加权（`DirectoryMover.MoveDirectory` 逐文件回调 `onCopied` 细化跨盘复制），
+  全空目录时退化为按条目数。进度弹窗禁用 Esc / 关闭（`Closing` 取消）并把空底栏收起。
+- **管理员标记与酒馆提权**：`Elevation.IsElevated` 为真时标题栏 `AdminBadge` 显示「管理员」。
+  直接启动酒馆时子进程 `UseShellExecute=false` 自动继承提权令牌；PM2 模式先
+  `Pm2Service.EnsureElevatedDaemonAsync` 检查 `PM2_HOME\pm2.pid` 对应 daemon 是否提权，
+  没提权就 `pm2 kill` 让下一次 `pm2 start` 从提权进程拉起管理员 daemon。
+- 小白版隐藏这一行：`ApplyLevel()` 里 `DividerBeforeDataDir` / `DefaultDataDirRow` 跟 `DataLocation` 一起收起。
+- **别用「打包」配置调试数据目录相关逻辑**：`Properties\launchSettings.json` 的
+  `AstraBrew Launcher (Package)`（`MsixPackage`）会给进程加包身份，`%AppData%` / `%LocalAppData%`
+  的读写被静默重定向到 `%LocalAppData%\Packages\<包族名>\LocalCache\`（EFS 加密），
+  `%AppData%` 与资源管理器里都看不到那份数据（界面显示的仍是逻辑路径）；而且该环境下
+  **目录改名（`Directory.Move`）一律 Access denied**（文件改名/创建/复制/删除都正常）。
+  默认配置已把 `(Unpackaged)` 放第一位。代码里的兜底：`DirectoryMover` 改名失败自动退回复制+删源
+  （内置环境、内置酒馆的落位都走它）；`ShellFile.ToShellPath` 在打包运行时把 AppData 逻辑路径
+  翻译成包容器里的真实路径再交给资源管理器（否则「打开目录」会落到「文档」）。
 
 ## 全局酒馆配置（首次获取）
 
@@ -1720,11 +1759,18 @@ Primary=覆盖 / Secondary=合并 / Close=取消），两者都只写全局那�
 
 页面上的每个数字都对得上磁盘，没有样例扩展。数据层是 `Services/TavernExtensions.cs`。
 
-- **落点有四处**，顺序即优先级：`<实例>/public/scripts/extensions/third-party`（安装默认位置）→
-  `<实例>/data/default-user/extensions` → `<ResolveUserRoot>/extensions` → 自带
+- **落点有五处**，顺序即优先级：`<实例>/public/scripts/extensions/third-party`（安装默认位置）→
+  `<实例>/data/default-user/extensions` → `<ResolveUserRoot>/default-user/extensions`（全局数据模式下
+  酒馆真正读的个人扩展目录，旧启动器 GUI 迁移过来的也在这）→ `<ResolveUserRoot>/extensions` → 自带
   `<实例>/public/scripts/extensions`。同一份扩展可能在两处都有，**按目录名去重，先出现的赢**。
   自带目录里只认带 `manifest.json` 的子目录（`assets` 这类纯资源目录不是扩展）；
   第三方目录连没有清单的一起列出来并标「清单损坏」，否则用户没法删掉装坏的残留。
+- **作用域**：`TavernExtension.Scope`（`Global` / `User` / `System`）。Global = `ThirdPartyRoot`
+  （实例共享）；User = `UserExtensionsRoot` / `<ResolveUserRoot>/default-user/extensions` /
+  `<ResolveUserRoot>/extensions`（旧版用户目录）；System = 自带扩展。列表行显示「全局 / 当前用户」胶囊，
+  目标卡同时展示两个根目录；`TavernExtensions.MoveScopeAsync` 整目录移动到另一作用域
+  （`ScopeRoot` 给目标根，跨盘走复制后删源），同名目录拒绝覆盖；开关状态按目录名存 `disabledExtensions`，
+  移动后保持。
 - **开关状态只有一处真相**：`<ResolveUserRoot>/default-user/settings.json` 的
   `extension_settings.disabledExtensions`（数组，元素是目录名）。酒馆自己就是这么判的。
 - **只改那一个数组**：`SetEnabled` 走 `JsonArrayEditor` 按字符扫描替换，绝不 `JsonNode.Parse` 再整体写回——
@@ -1986,7 +2032,7 @@ Primary=覆盖 / Secondary=合并 / Close=取消），两者都只写全局那�
 ### 第 1 步 · 数据迁移（`Services/OnboardingMigration.cs`）
 
 - 两条来源都先**预演**（`PlanGui` / `PlanLegacy` 纯读），用户看到清单并确认后才动磁盘。
-- GUI 迁移：默认 `%AppData%\SillyTavern Launcher GUI\data\st_data`，找不到就让用户手选 config.yaml；
+- GUI 迁移：按候选列表自动找 `%AppData%\SillyTavern Launcher GUI\data\st_data`、`%AppData%\com.sillytavern-launcher-gui\data\st_data`、`%AppData%\sillytavern-launcher\data\st_data`（多个存在取 config.yaml 最新），都没找到再让用户手选 config.yaml；
   整目录复制到 `GlobalTavernConfig.GlobalDataRoot`，**同名覆盖**——覆盖前把旧文件移进
   `.migrate-backup-<ts>`，逐文件写 journal，失败逆序回滚。成功后自动把 `data_location` 设为 Global
   （数据搬到了全局目录，还留在「跟随实例」等于白搬）。
@@ -1994,6 +2040,9 @@ Primary=覆盖 / Secondary=合并 / Close=取消），两者都只写全局那�
   （`node.exe`→nodejs、`cmd/git.exe`→mingit、`caddy.exe`→caddy、`node_modules/pm2`→pm2），
   `lib\` → `bin\`、`data\sillytavern\data\*` 抬升一层；**不认识的目录原样保留**，
   `config.json` 不解析。目标已存在就把旧目录移进 `.migrate-old-<ts>`，绝不覆盖。
+- **本地实例的数据位置**：引导第 4 步启用本地实例时，若实例自带 `config.yaml` 且全局还没有配置，自动把 `data_location` 设为 `instance`，沿用实例自己的配置与数据；`local_instances.json` 的 `active_path` 记住选中的实例，重启后自动恢复（目录缺失时回落内置）。
+- **生效配置跟随数据位置**：`GlobalTavernConfig.ActivePath` 在全局模式是 `<数据根>\data\sillytavern\config.yaml`，实例模式是实例目录下的 `config.yaml`；`HasGlobalConfig / ReadGlobal / SaveGlobal / FetchAsync / ResetAsync / PatchScalar / ApplyWhitelist` 都走生效配置，配置页、白名单、仪表盘浏览器设置因此对两种模式都一致。`GlobalPath / GlobalDataRoot` 仍指全局那份（迁移目标等用）。
+- 引导第 4 步本地模式的「自动找一找」按钮文案由 `Scan_Changed` / `Reset` 初始化；`Mode_Checked` 切到本地时会主动刷新一次，否则按钮为空不可见。
 - 旧版内置 Node 是 v24、当前规范 v22：`CheckLegacyNodeAsync` 主版本不等即提示重装，
   `ReinstallNodeAsync` 先把旧目录改名保住，装失败自动还原。
 

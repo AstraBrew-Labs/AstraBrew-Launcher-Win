@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 
 namespace AstraBrewSetup;
 
@@ -560,7 +560,7 @@ internal static class MsiEngine
     /// </summary>
     public static void RemoveUserData()
     {
-        string roaming = Path.Combine(
+        string defaultRoot = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "AstraBrew Launcher");
 
@@ -568,21 +568,66 @@ internal static class MsiEngine
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "AstraBrew Launcher");
 
-        if (Directory.Exists(roaming))
+        string root = ResolveDataRoot() ?? defaultRoot;
+        bool custom = !string.Equals(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)),
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(defaultRoot)),
+            StringComparison.OrdinalIgnoreCase);
+
+        if (Directory.Exists(root))
         {
-            foreach (string dir in Directory.GetDirectories(roaming))
+            if (custom)
             {
-                if (Path.GetFileName(dir).Equals("data", StringComparison.OrdinalIgnoreCase))
+                // 自定义根是用户自己选的文件夹，可能还放着别的东西：
+                // 只删启动器自己创建的那几项，不整目录清空。
+                string[] managed =
                 {
-                    continue;
+                    "bin", "logs", "pm2", "sillytavern", "lib",
+                    ".sillytavern-staging", ".sillytavern-old",
+                    "settings.toml", "config.json",
+                };
+
+                foreach (string name in managed)
+                {
+                    string path = Path.Combine(root, name);
+
+                    if (Directory.Exists(path))
+                    {
+                        Try(() => Directory.Delete(path, recursive: true));
+                    }
+                    else if (File.Exists(path))
+                    {
+                        Try(() => File.Delete(path));
+                    }
                 }
 
-                Try(() => Directory.Delete(dir, recursive: true));
+                try
+                {
+                    foreach (string dir in Directory.GetDirectories(root, ".migrate-*"))
+                    {
+                        Try(() => Directory.Delete(dir, recursive: true));
+                    }
+                }
+                catch (Exception)
+                {
+                }
             }
-
-            foreach (string file in Directory.GetFiles(roaming))
+            else
             {
-                Try(() => File.Delete(file));
+                foreach (string dir in Directory.GetDirectories(root))
+                {
+                    if (Path.GetFileName(dir).Equals("data", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    Try(() => Directory.Delete(dir, recursive: true));
+                }
+
+                foreach (string file in Directory.GetFiles(root))
+                {
+                    Try(() => File.Delete(file));
+                }
             }
         }
 
@@ -590,6 +635,31 @@ internal static class MsiEngine
         {
             Try(() => Directory.Delete(local, recursive: true));
         }
+    }
+
+    /// <summary>读注册表里统一管理的默认数据根；没配或值无效返回 null（由调用方回落默认目录）。</summary>
+    private static string? ResolveDataRoot()
+    {
+        try
+        {
+            using Microsoft.Win32.RegistryKey? key = Microsoft.Win32.Registry.CurrentUser
+                .OpenSubKey(@"Software\AstraBrew Launcher");
+
+            if (key?.GetValue("DataDir") is string stored && !string.IsNullOrWhiteSpace(stored))
+            {
+                string expanded = Environment.ExpandEnvironmentVariables(stored.Trim());
+
+                if (Path.IsPathFullyQualified(expanded))
+                {
+                    return Path.GetFullPath(expanded);
+                }
+            }
+        }
+        catch (Exception)
+        {
+        }
+
+        return null;
     }
 
     private static void Try(Action action)
