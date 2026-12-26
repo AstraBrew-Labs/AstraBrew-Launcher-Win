@@ -120,7 +120,7 @@ namespace AstraBrew_Launcher.Views
             // 等首帧画完再铺内容。
             if (_kind == WorkbenchKind.Preset)
             {
-                PresetFootText.Text = L.Get("Wb.Preset.Preparing");
+                PageSummary.Text = L.Get("Wb.Preset.Preparing");
                 PromptCountChip.Text = L.F("Wb.Count.Prompts", Prompts.Count);
             }
 
@@ -348,6 +348,7 @@ namespace AstraBrew_Launcher.Views
             CharacterView.Visibility = kind == WorkbenchKind.Character ? Visibility.Visible : Visibility.Collapsed;
             WorldBookView.Visibility = kind == WorkbenchKind.WorldBook ? Visibility.Visible : Visibility.Collapsed;
             PresetView.Visibility = kind == WorkbenchKind.Preset ? Visibility.Visible : Visibility.Collapsed;
+            PagerFooter.Visibility = kind == WorkbenchKind.Character ? Visibility.Collapsed : Visibility.Visible;
 
             (string title, string glyph, string accent) = kind switch
             {
@@ -461,6 +462,7 @@ namespace AstraBrew_Launcher.Views
             {
                 SyncToDocument();
                 _document.Save();
+                LibraryCache.Invalidate();
 
                 _dirty = false;
                 SetSaveState(SaveState.Saved);
@@ -955,6 +957,7 @@ namespace AstraBrew_Launcher.Views
                 DefaultButton = ContentDialogButton.Close,
                 IsPrimaryButtonEnabled = false,
             };
+            dialog.Resources["ControlCornerRadius"] = new CornerRadius(8);
 
             list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = list.SelectedItem is not null;
 
@@ -1011,6 +1014,7 @@ namespace AstraBrew_Launcher.Views
                 CloseButtonText = L.Get("Common.Action.Cancel.Content"),
                 DefaultButton = ContentDialogButton.Close,
             };
+            dialog.Resources["ControlCornerRadius"] = new CornerRadius(8);
 
             if (Application.Current.Resources.TryGetValue("DangerDialogButtonStyle", out object style)
                 && style is Style dangerStyle)
@@ -1039,6 +1043,10 @@ namespace AstraBrew_Launcher.Views
             if ((sender as FrameworkElement)?.DataContext is EntryForm entry)
             {
                 entry.IsExpanded = !entry.IsExpanded;
+                // 右侧条目展开后会移到下一行，滚动到编辑区可见即可，不抢输入焦点。
+                int index = VisibleEntries.IndexOf(entry);
+                if (entry.IsExpanded && index >= 0 && EntryList.ContainerFromIndex(index) is FrameworkElement card)
+                    card.StartBringIntoView();
             }
         }
 
@@ -1233,6 +1241,8 @@ namespace AstraBrew_Launcher.Views
 
             var box = new TextBox
             {
+                // 弹窗的按钮圆角不应用到编辑框。
+                CornerRadius = (CornerRadius)Application.Current.Resources["ControlCornerRadius"],
                 AcceptsReturn = true,
                 TextWrapping = TextWrapping.Wrap,
                 VerticalContentAlignment = VerticalAlignment.Top,
@@ -1287,6 +1297,7 @@ namespace AstraBrew_Launcher.Views
                 CloseButtonText = L.Get("Common.Action.Cancel.Content"),
                 DefaultButton = ContentDialogButton.Primary,
             };
+            dialog.Resources["ControlCornerRadius"] = new CornerRadius(8);
             dialog.Resources["ContentDialogMaxWidth"] = 760;
 
             if (await dialog.ShowAsync() != ContentDialogResult.Primary)
@@ -1364,6 +1375,7 @@ namespace AstraBrew_Launcher.Views
                 CloseButtonText = L.Get("Common.Action.Cancel.Content"),
                 DefaultButton = ContentDialogButton.Close,
             };
+            dialog.Resources["ControlCornerRadius"] = new CornerRadius(8);
 
             if (Application.Current.Resources.TryGetValue("DangerDialogButtonStyle", out object style)
                 && style is Style dangerStyle)
@@ -1400,175 +1412,6 @@ namespace AstraBrew_Launcher.Views
                 L.Get("Wb.Notify.PromptDeleted.Title"),
                 L.F("Wb.Notify.PromptDeleted.Body", prompt.Name),
                 NotifySeverity.Success);
-        }
-
-        private void RefreshPresetPage()
-        {
-            if (PagerHost is null)
-            {
-                return;
-            }
-
-            int pageCount = Math.Max(1, (Prompts.Count + PresetPageSize - 1) / PresetPageSize);
-            _presetPage = Math.Clamp(_presetPage, 0, pageCount - 1);
-
-            VisiblePrompts.Clear();
-            foreach (PromptForm prompt in Prompts.Skip(_presetPage * PresetPageSize).Take(PresetPageSize))
-            {
-                VisiblePrompts.Add(prompt);
-            }
-
-            BuildPager(PagerHost, pageCount, _presetPage, page =>
-            {
-                _presetPage = page;
-                RefreshPresetPage();
-            });
-
-            PresetFootText.Text = pageCount > 1
-                ? L.F("Wb.Page.Prompts", _presetPage + 1, pageCount, VisiblePrompts.Count, Prompts.Count)
-                : L.F("Wb.Page.PromptsAll", Prompts.Count);
-            PromptCountChip.Text = L.F("Wb.Count.Prompts", Prompts.Count);
-        }
-
-        /// <summary>世界书条目的分页。</summary>
-        private void RefreshEntryPage()
-        {
-            if (EntryPagerHost is null)
-            {
-                return;
-            }
-
-            int pageCount = Math.Max(1, (WorldBook.Entries.Count + EntryPageSize - 1) / EntryPageSize);
-            _entryPage = Math.Clamp(_entryPage, 0, pageCount - 1);
-
-            VisibleEntries.Clear();
-            foreach (EntryForm entry in WorldBook.Entries.Skip(_entryPage * EntryPageSize).Take(EntryPageSize))
-            {
-                VisibleEntries.Add(entry);
-            }
-
-            BuildPager(EntryPagerHost, pageCount, _entryPage, page =>
-            {
-                _entryPage = page;
-                RefreshEntryPage();
-            });
-
-            EntryPageText.Text = pageCount > 1
-                ? L.F("Wb.Page.Entries", _entryPage + 1, pageCount, VisibleEntries.Count, WorldBook.Entries.Count)
-                : L.F("Wb.Page.EntriesAll", WorldBook.Entries.Count);
-        }
-
-        /// <summary>
-        /// 页码条。同一个实现给预设和世界书条目用。
-        ///
-        /// 以前是「每页一个按钮」：171 条的预设会有 29 个按钮，光是把它们建出来就要 380 ms。
-        /// 现在只在页数少的时候铺按钮，页数一多就收成一个「x / y」的按钮，点开才是页面列表
-        /// （MenuFlyout 的项在展开时才创建）。
-        /// </summary>
-        private void BuildPager(StackPanel host, int pageCount, int current, Action<int> go)
-        {
-            host.Children.Clear();
-            if (pageCount <= 1)
-            {
-                return;
-            }
-
-            host.Children.Add(MakePagerIcon("\uE76B", current > 0, () => go(current - 1)));
-
-            if (pageCount <= 6)
-            {
-                for (int page = 0; page < pageCount; page++)
-                {
-                    int target = page;
-                    host.Children.Add(MakePagerNumber(page + 1, page == current, () => go(target)));
-                }
-            }
-            else
-            {
-                host.Children.Add(MakePagerSummary(pageCount, current, go));
-            }
-
-            host.Children.Add(MakePagerIcon("\uE76C", current < pageCount - 1, () => go(current + 1)));
-        }
-
-        /// <summary>页数多时的折叠页码：点开才生成页面列表。</summary>
-        private Button MakePagerSummary(int pageCount, int current, Action<int> go)
-        {
-            var button = new Button
-            {
-                Height = 26,
-                Padding = new Thickness(8, 0, 8, 0),
-                Content = new TextBlock
-                {
-                    Text = $"{current + 1} / {pageCount}",
-                    FontSize = 12,
-                },
-            };
-
-            if (Application.Current.Resources.TryGetValue("SubtleIconButtonStyle", out object style)
-                && style is Style subtle)
-            {
-                button.Style = subtle;
-            }
-
-            var flyout = new MenuFlyout();
-            flyout.Opening += (_, _) =>
-            {
-                flyout.Items.Clear();
-
-                for (int page = 0; page < pageCount; page++)
-                {
-                    int target = page;
-                    var item = new MenuFlyoutItem { Text = L.F("Wb.Page.Item", page + 1) };
-                    item.Click += (_, _) => go(target);
-                    flyout.Items.Add(item);
-                }
-            };
-
-            button.Flyout = flyout;
-            return button;
-        }
-
-        private Button MakePagerIcon(string glyph, bool enabled, Action click)
-        {
-            var button = new Button
-            {
-                Width = 26,
-                Height = 26,
-                Padding = new Thickness(0),
-                Content = new FontIcon { Glyph = glyph, FontSize = 9 },
-                IsEnabled = enabled,
-                Style = Application.Current.Resources.TryGetValue("SubtleIconButtonStyle", out object style) && style is Style subtle
-                    ? subtle
-                    : null,
-            };
-
-            button.Click += (_, _) => click();
-            return button;
-        }
-
-        private Button MakePagerNumber(int number, bool current, Action click)
-        {
-            var button = new Button
-            {
-                Width = 26,
-                Height = 26,
-                Padding = new Thickness(0),
-                Content = new TextBlock { Text = number.ToString(), FontSize = 12 },
-                FontWeight = current ? FontWeights.SemiBold : FontWeights.Normal,
-                Style = Application.Current.Resources.TryGetValue("SubtleIconButtonStyle", out object style) && style is Style subtle
-                    ? subtle
-                    : null,
-            };
-
-            if (current)
-            {
-                button.Background = new SolidColorBrush(Color.FromArgb(0x1A, 0x2B, 0x88, 0xD8));
-                button.Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x2B, 0x88, 0xD8));
-            }
-
-            button.Click += (_, _) => click();
-            return button;
         }
 
         // ==================== 布局与计数 ====================

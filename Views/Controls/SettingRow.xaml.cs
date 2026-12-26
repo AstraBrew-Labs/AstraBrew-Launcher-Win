@@ -19,6 +19,7 @@ namespace AstraBrew_Launcher.Views.Controls
     public sealed partial class SettingRow : UserControl
     {
         private bool _stacked;
+        private string? _labelLanguage;
 
         public SettingRow()
         {
@@ -33,7 +34,7 @@ namespace AstraBrew_Launcher.Views.Controls
             {
                 LanguageSwitch.LanguageChanged -= OnLanguageChanged;
                 LanguageSwitch.LanguageChanged += OnLanguageChanged;
-                ApplyKeys();
+                if (_labelLanguage != L.CurrentTag) ApplyKeys();
             };
 
             Unloaded += (_, _) => LanguageSwitch.LanguageChanged -= OnLanguageChanged;
@@ -181,6 +182,7 @@ namespace AstraBrew_Launcher.Views.Controls
         /// <summary>按 key 重取标题与说明；没有 key 的那一项保持原样（可能由页面按状态填）。</summary>
         private void ApplyKeys()
         {
+            _labelLanguage = L.CurrentTag;
             if (TitleKey is { Length: > 0 } titleKey)
             {
                 Title = L.Get(titleKey);

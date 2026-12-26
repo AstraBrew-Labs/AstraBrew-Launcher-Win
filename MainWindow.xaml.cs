@@ -77,6 +77,9 @@ namespace AstraBrew_Launcher
             // 必须用具名方法：lambda 捕获的是 this，退不掉；换语言重建窗口会一次留下一个死钩子。
             TavernInstances.Changed -= OnInstancesChanged;
             TavernInstances.Changed += OnInstancesChanged;
+            LauncherSettings.Changed += OnPathsChanged;
+            TavernRuntime.Changed += OnLibraryRunStateChanged;
+            _lastContext = MetricsContext.Current;
             ApplyInstanceChip();
             ApplyChannelBadge();
             ApplyAdminBadge();
@@ -87,16 +90,11 @@ namespace AstraBrew_Launcher
             // 扫描进度卡的「查看详情」：服务层不认页面，这里把两边接起来
             InstanceScan.OpenDetail = _openDetailHandler;
 
-            // 默认选中「仪表盘」：这里只同步侧栏高亮，真正的页面创建推迟到 StartShell()
-            if (NavView.MenuItems.Count > 0 && NavView.MenuItems[0] is NavigationViewItem first)
-            {
-                NavView.SelectedItem = first;
-            }
-
-            Onboarding.Finished += Onboarding_Finished;
-
-            // 首次启动（没有「已完成引导」标记）才展示引导
-            if (!OnboardingState.IsCompleted)
+            // 直接赋 SelectedItem 会同步触发导航，导致深链也先构造一次仪表盘。
+            SyncSelection("dashboard");
+            bool needsSetup = !OnboardingState.IsCompleted;
+            RuntimeLog.Info($"perf boot.onboarding={needsSetup}");
+            if (needsSetup)
             {
                 ShowOnboarding();
             }
@@ -117,7 +115,7 @@ namespace AstraBrew_Launcher
         /// </summary>
         public void StartShell()
         {
-            if (string.IsNullOrEmpty(_currentTag))
+            if (!IsOnboardingVisible && string.IsNullOrEmpty(_currentTag))
             {
                 NavigateTo("dashboard");
             }
@@ -178,12 +176,13 @@ namespace AstraBrew_Launcher
             {
                 BootRing.IsActive = false;
                 BootOverlay.Visibility = Visibility.Collapsed;
+                PerformanceTrace.Boot("interactive");
                 BootLog($"overlay hidden after {watch.ElapsedMilliseconds} ms");
             }
 
             // 首屏之后的活：探测运行环境 + 更新前置条件
-            await Task.Delay(350);
-            await AppReadiness.RefreshAsync();
+            if (!IsOnboardingVisible) _startup.CompleteSetup();
+            if (!await _startup.StartAsync()) return;
             UpdatePrerequisites();
 
             // 启动阶段的临时对象（TOML、XAML 解析、字体枚举）一次性收掉，
@@ -204,7 +203,7 @@ namespace AstraBrew_Launcher
         /// </summary>
         private async Task WaitForFirstPageAsync(TimeSpan timeout)
         {
-            if (ContentFrame.Content is not FrameworkElement page)
+            if ((_onboarding ?? ContentFrame.Content) is not FrameworkElement page)
             {
                 return;
             }
@@ -315,46 +314,30 @@ namespace AstraBrew_Launcher
         /// <summary>展示首次引导浮层（设置页「重新演示」也会调用）。</summary>
         public void ShowOnboarding()
         {
-            Onboarding.Restart();
-            Onboarding.Visibility = Visibility.Visible;
+            if (_onboarding == null)
+            {
+                _onboarding = new OnboardingView();
+                _onboarding.Finished += Onboarding_Finished;
+                OnboardingHost.Children.Add(_onboarding);
+            }
+            _onboarding.Restart();
+            OnboardingHost.Visibility = Visibility.Visible;
         }
 
         private void Onboarding_Finished(object? sender, OnboardingResult result)
         {
-            Onboarding.Visibility = Visibility.Collapsed;
+            OnboardingHost.Visibility = Visibility.Collapsed;
+            if (_onboarding != null) _onboarding.Finished -= Onboarding_Finished;
+            OnboardingHost.Children.Clear();
+            _onboarding = null;
+            _startup.CompleteSetup();
 
-            // 引导里可能刚装完 Git / Node / 酒馆，而仪表盘在引导开始前就加载好了。
-            // 不主动重探一遍，它会一直停在「环境未就绪 / 没装酒馆」的旧结论上，
-            // 用户回到主界面只会以为引导白做了。
-            _ = RefreshAfterOnboardingAsync();
-        }
-
-        /// <summary>引导结束（完成 / 跳过都算）后，把环境、实例、指标按当前磁盘重算一遍。</summary>
-        private async Task RefreshAfterOnboardingAsync()
-        {
-            try
-            {
-                // 本地项先按磁盘立刻算（不阻塞），运行环境那几项要起子进程，异步补
-                AppReadiness.RefreshLocal();
-                await AppReadiness.RefreshAsync(force: true);
-
-                // 实例表重读：引导里刚启用过的话，这也会顺带刷新标题栏那枚实例徽章
-                TavernInstances.ReloadBuiltin();
-
-                if (ContentFrame.Content is DashboardPage dashboard)
-                {
-                    await dashboard.RefreshAfterSetupAsync();
-                }
-            }
-            catch (Exception ex)
-            {
-                // 补刷失败不该弹窗：页面上的占位会自己显示「未检测」
-                RuntimeLog.Info($"onb.refresh fail={ex.GetType().Name} msg={ex.Message}");
-            }
-            finally
-            {
-                UpdatePrerequisites();
-            }
+            TavernInstances.ReloadBuiltin();
+            AppReadiness.RefreshLocal();
+            UpdatePrerequisites();
+            if (string.IsNullOrEmpty(_currentTag)) NavigateTo("dashboard");
+            else if (_startup.Ready.IsCompletedSuccessfully && ContentFrame.Content is DashboardPage dashboard)
+                _ = dashboard.RefreshAfterSetupAsync();
         }
 
         /// <summary>
@@ -407,10 +390,23 @@ namespace AstraBrew_Launcher
             }
 
             _currentTag = tag;
+            var navigation = new PerformanceTrace($"nav.{tag}.loaded");
+            using var construct = new PerformanceTrace($"nav.{tag}.construct");
             ContentFrame.Navigate(
                 pageType,
                 null,
                 force ? new SuppressNavigationTransitionInfo() : new EntranceNavigationTransitionInfo());
+
+            if (ContentFrame.Content is FrameworkElement target && !target.IsLoaded)
+            {
+                target.Loaded += Loaded;
+                void Loaded(object sender, RoutedEventArgs e)
+                {
+                    target.Loaded -= Loaded;
+                    navigation.Dispose();
+                }
+            }
+            else navigation.Dispose();
 
             // 工作台是资源管理的子页面，导航高亮留在入口那一项
             SyncSelection(tag == "workbench" ? "resources" : tag);
@@ -440,7 +436,10 @@ namespace AstraBrew_Launcher
         }
 
         /// <summary>引导浮层是否盖在上面（换语言时据此退化成「重启生效」）。</summary>
-        public bool IsOnboardingVisible => Onboarding.Visibility == Visibility.Visible;
+        private OnboardingView? _onboarding;
+        private readonly StartupCoordinator _startup = new();
+        internal StartupCoordinator Startup => _startup;
+        public bool IsOnboardingVisible => OnboardingHost.Visibility == Visibility.Visible;
 
         /// <summary>换语言重建前调用：把当前窗口几何静默写进设置，新窗口照着同一位置打开。</summary>
         public void PersistGeometryForReload() => _placement?.PersistBounds();
@@ -606,16 +605,20 @@ namespace AstraBrew_Launcher
         ///   1. 先记录窗口位置 —— 此时 AppWindow 还是正常态，坐标才有意义；
         ///   2. 再把待写的设置刷到磁盘 —— 进程结束后防抖定时器里的那次写入就没了。
         /// </summary>
-        private static int _closing;
+        private int _closing;
+        internal bool IsClosing => _closing != 0;
 
         private void OnClosed(object sender, WindowEventArgs args)
         {
-            // 停服务并等端口的那几秒里用户可能再点一次关闭：只处理一遍
-            if (Interlocked.Exchange(ref _closing, 1) == 1)
+            if (Interlocked.Exchange(ref _closing, 1) == 1) return;
+            _startup.Dispose();
+            if (!LanguageSwitch.IsRebuilding)
             {
-                return;
+                LibraryCache.Invalidate();
+                LibraryWatcher.Stop();
             }
-
+            LauncherSettings.Changed -= OnPathsChanged;
+            TavernRuntime.Changed -= OnLibraryRunStateChanged;
             AppNotify.Raised -= OnNotifyRaised;
             TavernInstances.Changed -= OnInstancesChanged;
 
@@ -689,8 +692,37 @@ namespace AstraBrew_Launcher
         /// 标题栏徽章：显示当前选中的酒馆实例（内置-1.19.2 / 本地-1.19.0）。
         /// 常驻标题栏，用户在任意页面都能确认启动时用的是哪一份实例。
         /// </summary>
+        private DataLocationMode _lastLocation = LauncherSettings.DataLocation;
+        private MetricsContext? _lastContext;
+        // 资源页离开期间也可能完整重启一次，不能只在返回时比较首尾状态。
+        private TavernRunState _libraryRunState = TavernRuntime.State.State;
+        private void OnLibraryRunStateChanged(object? sender, EventArgs e)
+        {
+            var state = TavernRuntime.State.State;
+            if (state == _libraryRunState) return;
+            _libraryRunState = state;
+            if (state is TavernRunState.Running or TavernRunState.Stopped or TavernRunState.Failed)
+                LibraryCache.RefreshChats();
+        }
+
+        private void OnPathsChanged(object? sender, EventArgs e)
+        {
+            if (_lastLocation == LauncherSettings.DataLocation) return;
+            _lastLocation = LauncherSettings.DataLocation;
+            _lastContext = MetricsContext.Current;
+            TavernMetricsService.Invalidate();
+            LibraryCache.Invalidate();
+        }
+
         private void OnInstancesChanged(object? sender, EventArgs e)
         {
+            var context = MetricsContext.Current;
+            if (context != _lastContext)
+            {
+                _lastContext = context;
+                TavernMetricsService.Invalidate();
+                LibraryCache.Invalidate();
+            }
             ApplyInstanceChip();
             AppReadiness.RefreshLocal();
         }
@@ -773,6 +805,7 @@ namespace AstraBrew_Launcher
         /// </summary>
         public void RefreshLocalizedText()
         {
+            _lastContext = MetricsContext.Current;
             ApplyInstanceChip();
             ApplyChannelBadge();
             ApplyAdminBadge();

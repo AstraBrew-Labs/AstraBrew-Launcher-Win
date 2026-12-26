@@ -116,6 +116,9 @@
   "Wb.Page.PromptsAll": ["共 {0} 条提示词", "{0} prompts in total"],
   "Wb.Page.Entries": ["第 {0} / {1} 页 · 本页 {2} 条 · 共 {3} 条", "Page {0} / {1} · {2} here · {3} total"],
   "Wb.Page.EntriesAll": ["共 {0} 个条目", "{0} entries in total"],
+  "Wb.Page.Previous": ["上一页", "Previous page"],
+  "Wb.Page.Next": ["下一页", "Next page"],
+  "Wb.Page.PickTip": ["点击选页，或滚动鼠标滚轮翻页", "Click to choose a page or use the mouse wheel to turn pages"],
   "Wb.Page.Item": ["第 {0} 页", "Page {0}"],
 
   "Wb.Entry.Index": ["条目 {0}", "Entry {0}"],

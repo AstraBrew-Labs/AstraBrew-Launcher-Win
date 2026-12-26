@@ -106,6 +106,7 @@ namespace AstraBrew_Launcher.Services
                 App.SetMainWindow(next);
                 next.Activate();
                 next.NavigateTo(current, force: true);
+                next.StartShell();
             }
             catch (Exception ex)
             {

@@ -17,6 +17,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Microsoft.UI.Xaml.Navigation;
 using Windows.Foundation;
 using Windows.Storage;
 using Windows.Storage.FileProperties;
@@ -108,7 +109,7 @@ namespace AstraBrew_Launcher.Views
         private readonly Dictionary<RuntimeSource, RuntimeEnvironment> _envs = new();
 
         /// <summary>探测进行中：避免切页签／连点「重新检测」时重复拉子进程。</summary>
-        private bool _probingEnvironment;
+        private int _probeGeneration;
 
         /// <summary>
         /// 初始为 true：XAML 解析阶段控件还没全部就位，此时任何 ValueChanged / Toggled
@@ -139,74 +140,79 @@ namespace AstraBrew_Launcher.Views
         {
             InitializeComponent();
 
-            // 字体列表必须在回填状态之前建好，否则 SelectedItem 找不到对应条目会落空
-            BuildFontList();
-            LoadStateToUi();
-
-            // 换字体后整棵树会被重刷，已展开过的下拉项可能还在树上：每次打开重钉一遍预览字体
-            FontCombo.DropDownOpened += (_, _) => ApplyFontPreviews();
-
-            LauncherSettings.Changed += OnSettingsChanged;
-
-            // 保存态徽章反映的是「真的写进 settings.toml 了没有」，由 SettingsStore 通知
-            SettingsStore.Saved += OnSettingsSaved;
-
-            // 语言是实时切换的：换完由 LanguageSwitch 发一条通知，本页把自定控件的文案刷一遍
-            LanguageSwitch.LanguageChanged += OnLanguageChanged;
-
-            // 酒馆运行 / 停止时实时刷新「更改存放目录」按钮：跑着就置灰，不让用户点进确认流程
-            TavernRuntime.Changed += OnRuntimeStateChanged;
-
-            Unloaded += (_, _) =>
+            NavigationCacheMode = NavigationCacheMode.Enabled;
+            _expiry = DispatcherQueue.CreateTimer();
+            _expiry.IsRepeating = false;
+            _expiry.Interval = TimeSpan.FromMinutes(1);
+            _expiry.Tick += (_, _) =>
             {
-                LauncherSettings.Changed -= OnSettingsChanged;
-                SettingsStore.Saved -= OnSettingsSaved;
-                LanguageSwitch.LanguageChanged -= OnLanguageChanged;
-                TavernRuntime.Changed -= OnRuntimeStateChanged;
+                if (!_active) NavigationCacheMode = NavigationCacheMode.Disabled;
             };
 
-            // 每次进页面重新探测一遍：可能刚在别的页面装完东西，也可能是后台装完回来的
+            FontCombo.DropDownOpened += (_, _) => EnsureFontPreviews();
             Loaded += OnPageLoaded;
-
-            // 徽章的悬浮提示兼做「配置文件在哪」的入口：路径必须是展开后的真实路径
-            ToolTipService.SetToolTip(SavePill, L.F("Setp.SaveTip", Environment.NewLine, SettingsStore.FilePath));
-
-            // XAML 里的「已保存」只是设计时占位：首帧就得是当前语言
-            SaveStateText.Text = L.Get("Settings.Save.Saved");
-            RefreshPickerLabels();
-            UpdateDataDirGuard();
+            Unloaded += OnPageUnloaded;
         }
 
-        /// <summary>
-        /// <summary>
-        /// 自定控件的文案走 <c>TitleKey</c> / <c>DescriptionKey</c>，控件自己在换语言时重取；
-        /// 这里只剩分段器——它的选项是代码 new 出来的 TextBlock，Loc 摸不到，得让它重建一遍。
-        /// </summary>
-        private void RefreshPickerLabels() => LanguagePicker.RefreshText();
+        // 只短时保留控件树；设置、运行环境和搜索目标不从上一次导航继承。
+        private readonly DispatcherQueueTimer _expiry;
+        private bool _active;
+        private int _visit;
+
+        protected override void OnNavigatedTo(NavigationEventArgs e)
+        {
+            base.OnNavigatedTo(e);
+            _expiry.Stop();
+            _active = true;
+            ++_visit;
+            _envs.Clear();
+            _gitRewriteApplied = null;
+            _searchIndex = null;
+            SettingSearch.ItemsSource = null;
+            SettingSearch.Text = string.Empty;
+            SearchHint.Visibility = Visibility.Collapsed;
+            LoadStateToUi();
+            ToolTipService.SetToolTip(SavePill, L.F("Setp.SaveTip", Environment.NewLine, SettingsStore.FilePath));
+            UpdateSaveState();
+        }
+
+        protected override void OnNavigatedFrom(NavigationEventArgs e)
+        {
+            _active = false;
+            ++_probeGeneration;
+            _expiry.Start();
+            base.OnNavigatedFrom(e);
+        }
+
+        private void OnPageUnloaded(object sender, RoutedEventArgs e)
+        {
+            LauncherSettings.Changed -= OnSettingsChanged;
+            SettingsStore.Saved -= OnSettingsSaved;
+            SettingsStore.SaveFailed -= OnSettingsSaved;
+            LanguageSwitch.LanguageChanged -= OnLanguageChanged;
+            TavernRuntime.Changed -= OnRuntimeStateChanged;
+            // 不让短时页面缓存持有数百个字体预览。
+            if (_fontsExpanded)
+            {
+                _sync = true;
+                try { ClearFontList(); }
+                finally { _sync = false; }
+            }
+        }
 
         /// <summary>语言已切换：本页由代码赋值的那几处文案跟着换。</summary>
         private void OnLanguageChanged(object? sender, EventArgs e)
         {
             // 级别卡片、各分组说明都按当前级别取文案，重跑一次即可
+            if (_terminalOptions.Count > 0) BuildTerminalOptions();
+            _searchIndex = null;
+            SettingSearch.ItemsSource = null;
+            SearchHint.Visibility = Visibility.Collapsed;
             ApplyLevel();
-            RefreshPickerLabels();
-            SaveStateText.Text = L.Get("Settings.Save.Saved");
+            UpdateSaveState();
 
-            // 字体下拉的项名（「软件默认」「xx（软件默认）」）也是文案，得整列表重建；
-            // 重建会触发 SelectionChanged，用 _sync 挡住，别把用户的选择当成新输入
-            bool wasSyncing = _sync;
-            _sync = true;
-            try
-            {
-                BuildFontList();
-                SelectConfiguredFont();
-            }
-            finally
-            {
-                _sync = wasSyncing;
-            }
-
-            ApplyFontPreviews();
+            // 弹层关闭动画中清空 Items 会让 WinUI 持有失效的选中容器。保留容器和选中项。
+            foreach (var item in _localizedFonts) RefreshFontLabel(item);
             UpdateFontHint();
 
             // 下面几行的说明不是固定文案，而是「当前状态 + 文案」拼出来的（哪个环境、
@@ -258,7 +264,7 @@ namespace AstraBrew_Launcher.Views
                 ThemePicker.SelectedIndex = (int)LauncherSettings.Theme;
                 ScaleSlider.Value = LauncherSettings.UiScale * 100;
                 ScaleValueText.Text = $"{ScaleSlider.Value:0}%";
-                FontCombo.SelectedItem = null;
+                BuildFontList();
                 SelectConfiguredFont();
                 RememberWindowSwitch.IsOn = LauncherSettings.RememberWindow;
 
@@ -283,7 +289,7 @@ namespace AstraBrew_Launcher.Views
 
                 StartupCommandSwitch.IsOn = LauncherSettings.ShowStartupCommand;
 
-                BuildTerminalOptions();
+                if (!LauncherSettings.IsSimpleLevel) BuildTerminalOptions();
 
                 ShowCommandWindowsSwitch.IsOn = LauncherSettings.ShowCommandWindows;
 
@@ -385,10 +391,25 @@ namespace AstraBrew_Launcher.Views
 
         private void OnSettingsChanged(object? sender, EventArgs e)
         {
-            if (!_sync)
+            if (_sync || !_active) return;
+            // 滑杆和输入框已原位更新。无需每个刻度/字符都再读系统代理、定位 Git 并刷新整页。
+            if (e is LauncherSettings.Change change)
             {
-                RefreshDerived();
+                switch (change.Setter)
+                {
+                    case nameof(LauncherSettings.SetUiScale):
+                    case nameof(LauncherSettings.SetWebViewMemoryMb):
+                    case nameof(LauncherSettings.SetLogMaxSizeMb):
+                    case nameof(LauncherSettings.SetLanguage): // 切换语言由 LanguageSwitch 统一刷新
+                        return;
+                    case nameof(LauncherSettings.SetCustomProxy) when CustomProxyBox.Text == LauncherSettings.CustomProxy:
+                        return;
+                    case nameof(LauncherSettings.SetFontFamily):
+                        UpdateFontHint();
+                        return;
+                }
             }
+            RefreshDerived();
         }
 
         // ==================== 版本切换 ====================
@@ -477,6 +498,7 @@ namespace AstraBrew_Launcher.Views
             SetShown(DefaultDataDirRow, !simple);
 
             // 整组收起：控制台与日志都是排错用的，小白版不需要
+            if (!simple && _terminalOptions.Count == 0) BuildTerminalOptions();
             SetShown(ConsoleSection, !simple);
             SetShown(LogSection, !simple);
             SetShown(DevSection, !simple);
@@ -591,43 +613,42 @@ namespace AstraBrew_Launcher.Views
         /// </summary>
         private async Task RefreshEnvironmentAsync(bool force)
         {
-            if (_probingEnvironment)
-            {
-                return;
-            }
+            int generation = ++_probeGeneration;
+            await Task.WhenAll(RefreshSourceAsync(RuntimeSource.Builtin), RefreshSourceAsync(RuntimeSource.System));
 
-            _probingEnvironment = true;
-            try
+            async Task RefreshSourceAsync(RuntimeSource source)
             {
-                RuntimeEnvironment[] results = await Task.WhenAll(
-                    RuntimeProbe.ProbeAsync(RuntimeSource.Builtin, force),
-                    RuntimeProbe.ProbeAsync(RuntimeSource.System, force));
-
-                _envs[RuntimeSource.Builtin] = results[0];
-                _envs[RuntimeSource.System] = results[1];
+                var request = RuntimeProbe.ProbeAsync(source, force);
+                RuntimeEnvironment env;
+                try { env = await request; }
+                catch (Exception ex)
+                {
+                    RuntimeLog.Warn($"settings.probe {source} {ex.GetType().Name}");
+                    env = RuntimeEnvironment.Empty;
+                }
+                if (generation != _probeGeneration || !IsLoaded || !RuntimeProbe.IsCurrent(source, request)) return;
+                _envs[source] = env;
+                if (LauncherSettings.Runtime != source) return;
+                AppReadiness.ApplyRuntime(env);
+                ApplyEnvironment();
+                ApplyConditions();
             }
-            catch
-            {
-                // 探测整体失手（极少数情况）：按「未安装」呈现，绝不谎报已安装
-                _envs.TryAdd(RuntimeSource.Builtin, RuntimeEnvironment.Empty);
-                _envs.TryAdd(RuntimeSource.System, RuntimeEnvironment.Empty);
-            }
-            finally
-            {
-                _probingEnvironment = false;
-            }
-
-            ApplyEnvironment();
-            ApplyConditions();
         }
 
         private async void OnPageLoaded(object sender, RoutedEventArgs e)
         {
+            LauncherSettings.Changed += OnSettingsChanged;
+            SettingsStore.Saved += OnSettingsSaved;
+            SettingsStore.SaveFailed += OnSettingsSaved;
+            LanguageSwitch.LanguageChanged += OnLanguageChanged;
+            TavernRuntime.Changed += OnRuntimeStateChanged;
             UpdateDataDirGuard();
-            await RefreshEnvironmentAsync(force: true);
-            ApplyPendingAnchor();
+            UpdateSaveState();
+            int visit = _visit;
+            DispatcherQueue.TryEnqueue(() => { if (IsLoaded && _active && visit == _visit) ApplyPendingAnchor(); });
+            await RefreshEnvironmentAsync(force: false);
+            if (!IsLoaded || !_active || visit != _visit) return;
 
-            // 全局 git 配置才是真相源：用户可能在终端里用 --unset 改过，界面得跟上
             // 全局 git 配置跟着开关走：用户可能在终端里 --unset 过、或换过机器，这里补一次
             await SyncGlobalGitAsync(announce: false);
         }
@@ -922,10 +943,13 @@ namespace AstraBrew_Launcher.Views
         /// <param name="announce">用户刚拨动开关时为 true（播报结果）；进页面静默对齐时为 false。</param>
         private async Task SyncGlobalGitAsync(bool announce)
         {
+            int visit = _visit;
             bool enabled = LauncherSettings.GithubAcceleration;
             GitConfigResult? result = await TavernGitConfig.SyncAsync(enabled);
 
-            _gitRewriteApplied = await TavernGitConfig.IsAppliedAsync();
+            var applied = await TavernGitConfig.IsAppliedAsync();
+            if (!IsLoaded || !_active || visit != _visit || enabled != LauncherSettings.GithubAcceleration) return;
+            _gitRewriteApplied = applied;
             UpdateChannelUi();
 
             if (result is { Ok: false } failed)
@@ -1045,52 +1069,31 @@ namespace AstraBrew_Launcher.Views
                 : L.Get("Settings.GithubTest.Untested");
         }
 
-        /// <summary>字体行说明。</summary>
-        /// <remarks>
-        /// 选中的字体在本机找不到时必须写出来：WinUI 会静默回退，不说清楚用户只会以为「设置没生效」。
-        /// </remarks>
-        private void UpdateFontHint()
-        {
-            var total = FontCatalog.Families.Count;
-            var choice = FontCatalog.Resolve(LauncherSettings.FontFamily);
-
-            if (choice.Missing is { Length: > 0 } missing)
-            {
-                FontRow.Description = L.F(
-                    "Settings.Row.Font.Description.Missing",
-                    missing,
-                    FontCatalog.EmbeddedLabel,
-                    total);
-                return;
-            }
-
-            FontRow.Description = choice.Kind switch
-            {
-                FontChoiceKind.Embedded =>
-                    L.F("Settings.Row.Font.Description.Embedded", FontCatalog.EmbeddedLabel, total),
-                FontChoiceKind.SystemFamily =>
-                    L.F("Settings.Row.Font.Description.System", choice.Family),
-                _ =>
-                    L.F("Settings.Row.Font.Description.Follow", total),
-            };
-        }
-
         /// <summary>改动后先显示「保存中…」，真正落盘后由 <see cref="OnSettingsSaved"/> 收回。</summary>
         private void MarkDirty()
         {
             SaveStateText.Text = L.Get("Settings.Save.Saving");
             SaveDot.Fill = Caution();
+            RetrySave.Visibility = Visibility.Collapsed;
         }
 
-        /// <summary>写盘成功。可能在定时器线程上回调，必须切回 UI 线程再动控件。</summary>
-        private void OnSettingsSaved(object? sender, EventArgs e)
+        private void RetrySave_Click(object sender, RoutedEventArgs e)
         {
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                SaveStateText.Text = L.Get("Settings.Save.Saved");
-                SaveDot.Fill = Success();
-            });
+            MarkDirty();
+            SettingsStore.Save();
         }
+
+        private void UpdateSaveState()
+        {
+            if (SettingsStore.IsPending) { MarkDirty(); return; }
+            bool failed = SettingsStore.LastSaveFailed;
+            SaveStateText.Text = L.Get(failed ? "Settings.Save.Failed" : "Settings.Save.Saved");
+            SaveDot.Fill = failed ? Caution() : Success();
+            RetrySave.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void OnSettingsSaved(object? sender, EventArgs e) =>
+            DispatcherQueue.TryEnqueue(() => { if (IsLoaded) UpdateSaveState(); });
 
         // ==================== 界面 ====================
 
@@ -1135,133 +1138,6 @@ namespace AstraBrew_Launcher.Views
             ScaleValueText.Text = $"{e.NewValue:0}%";
             LauncherSettings.SetUiScale(e.NewValue / 100);
             MarkDirty();
-        }
-
-        private void FontCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (_sync)
-            {
-                return;
-            }
-
-            LauncherSettings.SetFontFamily((FontCombo.SelectedItem as ComboBoxItem)?.Tag as string);
-            UpdateFontHint();
-            MarkDirty();
-        }
-
-        // ==================== 字体列表 ====================
-
-        /// <summary>
-        /// 把「软件默认」+ 本机所有可用字体族填进下拉框。
-        ///
-        /// 排序：内置字体钉在最前（它是出厂默认，也是唯一保证可用的那项），
-        /// 之后按 <see cref="FontCatalog.Families"/> 的顺序（中文优先、其余按名称）。
-        /// 每项用自己那套字渲染，选之前就能看到观感。写法上直接塞 ComboBoxItem
-        /// 而不是绑 ItemsSource：条目数量是几百，一次建完没有虚拟化开销问题，
-        /// 但省掉一套 DataTemplate + 转换器。
-        /// </summary>
-        private void BuildFontList()
-        {
-            FontCombo.Items.Clear();
-
-            // Tag 用 embedded 这个哨兵值而不是字体族名：本机要是正好也装了同款，
-            // 按族名选会走系统那一份，两者不该混为一谈。
-            FontCombo.Items.Add(CreateFontItem(
-                FontCatalog.EmbeddedLabel,
-                FontCatalog.EmbeddedId,
-                FontCatalog.IsEmbeddedAvailable ? FontCatalog.CreateEmbeddedFont() : null));
-
-            foreach (var family in FontCatalog.Families)
-            {
-                // 本机也装了同款时标出来，用户才知道这一项和「软件默认」是同一套字
-                var display = FontCatalog.IsEmbeddedFamily(family)
-                    ? L.F("Settings.Font.Item.WithEmbedded", family, FontCatalog.EmbeddedLabel)
-                    : family;
-
-                FontCombo.Items.Add(CreateFontItem(display, family, new FontFamily(family)));
-            }
-
-            // 配置里记着、但本机已删掉的字体：补一条占位项，否则下拉框会空着
-            if (LauncherSettings.FontFamily is { Length: > 0 } configured
-                && !FontCatalog.IsEmbeddedId(configured)
-                && !FontCatalog.IsInstalled(configured))
-            {
-                FontCombo.Items.Add(CreateFontItem(
-                    L.F("Settings.Font.Item.Missing", configured), configured, null));
-            }
-        }
-
-        /// <param name="display">列表里显示的文字。</param>
-        /// <param name="tag">选中后写进配置的值（字体族名，或 <c>embedded</c>）。</param>
-        /// <param name="preview">用于渲染该项自身文字的字形；null 表示跟随界面字体。</param>
-        private static ComboBoxItem CreateFontItem(string display, string? tag, FontFamily? preview)
-        {
-            var item = new ComboBoxItem
-            {
-                Content = display,
-                Tag = tag,
-            };
-
-            if (preview is not null)
-            {
-                item.FontFamily = preview;
-            }
-
-            ToolTipService.SetToolTip(item, tag switch
-            {
-                null => L.Get("Settings.Font.ToolTip.Follow"),
-                _ when FontCatalog.IsEmbeddedId(tag) =>
-                    L.F("Settings.Font.ToolTip.Embedded", FontCatalog.EmbeddedFamily),
-                _ => tag,
-            });
-
-            return item;
-        }
-
-        /// <summary>按当前状态选中对应条目；没有任何匹配时退回「软件默认」。</summary>
-        private void SelectConfiguredFont()
-        {
-            var configured = LauncherSettings.FontFamily;
-
-            foreach (var entry in FontCombo.Items)
-            {
-                if (entry is ComboBoxItem item
-                    && string.Equals(item.Tag as string, configured, StringComparison.OrdinalIgnoreCase))
-                {
-                    FontCombo.SelectedItem = item;
-                    return;
-                }
-            }
-
-            FontCombo.SelectedIndex = 0;
-        }
-
-        /// <summary>让每个下拉项用它自己的字形渲染（字体预览）。</summary>
-        private void ApplyFontPreviews()
-        {
-            foreach (var entry in FontCombo.Items)
-            {
-                if (entry is not ComboBoxItem item || item.Tag is not string tag)
-                {
-                    continue;
-                }
-
-                if (FontCatalog.IsEmbeddedId(tag))
-                {
-                    if (FontCatalog.IsEmbeddedAvailable)
-                    {
-                        item.FontFamily = FontCatalog.CreateEmbeddedFont();
-                    }
-
-                    continue;
-                }
-
-                // 「未安装」的占位项没有字形可预览，保持界面字体
-                if (FontCatalog.IsInstalled(tag))
-                {
-                    item.FontFamily = new FontFamily(tag);
-                }
-            }
         }
 
         private void RememberWindowSwitch_Toggled(object sender, RoutedEventArgs e)
@@ -1475,6 +1351,7 @@ namespace AstraBrew_Launcher.Views
                 },
             };
 
+            bool wasSyncing = _sync;
             _sync = true;
             try
             {
@@ -1502,7 +1379,7 @@ namespace AstraBrew_Launcher.Views
             }
             finally
             {
-                _sync = false;
+                _sync = wasSyncing;
             }
 
             // 图标走系统异步取，先让下拉能显示文字，图标到位了再补上（不阻塞打开设置）
@@ -1589,7 +1466,7 @@ namespace AstraBrew_Launcher.Views
             // 表现就是「图已经取到了，界面还是兜底字形」。
             DispatcherQueue.TryEnqueue(() =>
             {
-                if (!ReferenceEquals(options, _terminalOptions))
+                if (!IsLoaded || !ReferenceEquals(options, _terminalOptions))
                 {
                     // 期间换过语言、列表已重建，这批图标属于旧对象，丢掉
                     return;
@@ -1728,6 +1605,7 @@ namespace AstraBrew_Launcher.Views
             }
 
             LauncherSettings.SetRuntime((RuntimeSource)RuntimePicker.SelectedIndex);
+            if (CurrentEnvironment is { } env) AppReadiness.ApplyRuntime(env);
             ApplyEnvironment();
             ApplyConditions();
             MarkDirty();
@@ -1904,6 +1782,7 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
+            if (CustomProxyBox.Text == LauncherSettings.CustomProxy) return;
             LauncherSettings.SetCustomProxy(CustomProxyBox.Text);
             MarkDirty();
         }
@@ -2270,6 +2149,10 @@ namespace AstraBrew_Launcher.Views
             try
             {
                 AppPaths.WriteRoot(newRoot);
+                RuntimeProbe.Invalidate();
+                TavernMetricsService.Invalidate();
+                LibraryCache.Invalidate();
+                LibraryWatcher.Stop();
             }
             catch (Exception ex)
             {

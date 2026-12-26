@@ -32,6 +32,11 @@ namespace AstraBrew_Launcher.Services
 
         /// <summary>一次写盘成功。</summary>
         public static event EventHandler? Saved;
+        internal static event EventHandler? SaveFailed;
+        internal static bool LastSaveFailed { get; private set; }
+        internal static bool IsPending { get { lock (Gate) return _pending != null || _writing; } }
+        private static bool _writing;
+        private static readonly object WriteGate = new();
 
         private const int SaveDelay = 400;
 
@@ -147,7 +152,7 @@ namespace AstraBrew_Launcher.Services
             {
                 LauncherSettings.Reset();
                 Attach();
-                Write(Build());
+                SaveNow();
                 return;
             }
 
@@ -481,7 +486,9 @@ namespace AstraBrew_Launcher.Services
             }
             catch (Exception ex)
             {
+                LastSaveFailed = true;
                 Log(ex);
+                SaveFailed?.Invoke(null, EventArgs.Empty);
                 return;
             }
 
@@ -503,6 +510,7 @@ namespace AstraBrew_Launcher.Services
         /// <summary>迁移数据根前暂停写盘：停掉防抖定时器，之后的写入只挂起不落盘。</summary>
         public static void Suspend()
         {
+            lock (WriteGate)
             lock (Gate)
             {
                 _suspended = true;
@@ -531,37 +539,26 @@ namespace AstraBrew_Launcher.Services
         /// </summary>
         public static void SaveNow()
         {
-            try
-            {
-                Write(Build());
-            }
-            catch (Exception ex)
-            {
-                Log(ex);
-            }
+            Save();
+            Flush();
         }
 
-        /// <summary>
-        /// 把排队的待写内容落盘。进程一结束，防抖定时器里那次写入就永远丢了。
-        /// </summary>
         public static void Flush()
         {
-            string? text;
-            lock (Gate)
+            lock (WriteGate)
             {
-                if (_suspended)
+                string text;
+                lock (Gate)
                 {
-                    // 迁移期间不落盘：待写内容留着，Resume 之后再写
-                    return;
+                    if (_suspended || _pending == null) return;
+                    text = _pending;
+                    _pending = null;
+                    _writing = true;
                 }
-
-                text = _pending;
-                _pending = null;
-            }
-
-            if (text is not null)
-            {
-                Write(text);
+                try { Write(text); }
+                finally { lock (Gate) _writing = false; }
+                if (LastSaveFailed) SaveFailed?.Invoke(null, EventArgs.Empty);
+                else Saved?.Invoke(null, EventArgs.Empty);
             }
         }
 
@@ -729,11 +726,11 @@ namespace AstraBrew_Launcher.Services
                 var temporary = FilePath + ".tmp";
                 File.WriteAllText(temporary, text, Utf8);
                 File.Move(temporary, FilePath, true);
-                Saved?.Invoke(null, EventArgs.Empty);
+                LastSaveFailed = false;
             }
             catch (Exception ex)
             {
-                // 写不进去只降级：设置页会停在「保存中…」，但不该弹错误、更不该崩
+                LastSaveFailed = true;
                 Log(ex);
             }
         }

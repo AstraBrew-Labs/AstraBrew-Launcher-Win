@@ -64,7 +64,7 @@ namespace AstraBrew_Launcher.Services
     /// <summary>预设里的一条提示词。</summary>
     public sealed record PresetPrompt(string Name, string Role, string Position, bool Enabled);
 
-    /// <summary>一个预设文件（<c>* Settings/*.json</c>）。</summary>
+    /// <summary>一个预设文件（<c>OpenAI Settings/*.json</c>）。</summary>
     public sealed record PresetFile(
         string Folder,
         string FileName,
@@ -101,7 +101,7 @@ namespace AstraBrew_Launcher.Services
     public sealed record ImportFailure(string FileName, string Reason);
 
     /// <summary>一次导入的结果：成功几个、哪些被跳过（附原因）。</summary>
-    public sealed record ImportReport(int Imported, IReadOnlyList<ImportFailure> Failed, string? Error);
+    public sealed record ImportReport(int Imported, IReadOnlyList<ImportFailure> Failed, string? Error, string? LastPath = null);
 
     public static class TavernLibrary
     {
@@ -120,38 +120,8 @@ namespace AstraBrew_Launcher.Services
 
         public static string ChatsDirectory() => Prefer(Path.Combine(UserDirectory(), "chats"));
 
-        /// <summary>
-        /// 预设按来源分目录（OpenAI / TextGen / KoboldAI / NovelAI …），页面上统称「预设」。
-        /// 排序把 OpenAI 放最前：那是绝大多数人在用的那套，其余按字母序跟在后面。
-        /// </summary>
-        public static IReadOnlyList<string> PresetDirectories()
-        {
-            var roots = new List<string>();
-            string userDir = UserDirectory();
-
-            try
-            {
-                if (Directory.Exists(userDir))
-                {
-                    roots.AddRange(Directory
-                        .GetDirectories(userDir)
-                        .Where(dir => System.IO.Path.GetFileName(dir).EndsWith(" Settings", StringComparison.OrdinalIgnoreCase))
-                        .OrderBy(dir => Rank(System.IO.Path.GetFileName(dir)))
-                        .ThenBy(dir => dir, StringComparer.OrdinalIgnoreCase));
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // 目录读不到就当没有预设
-            }
-
-            return roots;
-
-            static int Rank(string name) => name.Equals("OpenAI Settings", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
-        }
-
         /// <summary>数据根上有没有同名目录，有就说明是老布局（没有 default-user 那一层）。</summary>
-        private static string Prefer(string defaultUserPath)
+        internal static string Prefer(string defaultUserPath)
         {
             if (Directory.Exists(defaultUserPath))
             {
@@ -159,7 +129,7 @@ namespace AstraBrew_Launcher.Services
             }
 
             string legacy = Path.Combine(
-                TavernRuntime.ResolveUserRoot(),
+                Path.GetDirectoryName(Path.GetDirectoryName(defaultUserPath)!)!,
                 System.IO.Path.GetFileName(defaultUserPath));
 
             return Directory.Exists(legacy) ? legacy : defaultUserPath;
@@ -171,18 +141,22 @@ namespace AstraBrew_Launcher.Services
         /// 扫一遍全部资源。文件 IO 与 JSON 解析都在后台线程跑，
         /// 角色卡动辄几 MB、聊天记录上千行，不能压 UI 线程。
         /// </summary>
-        public static async Task<LibrarySnapshot> LoadAsync(CancellationToken ct = default)
+        internal static async Task<LibrarySnapshot> LoadAsync(LibraryLoadContext context,
+            IReadOnlyList<ChatArchive>? recentChats, CancellationToken ct = default)
         {
-            string userRoot = UserDirectory();
+            using var trace = new PerformanceTrace(recentChats == null ? "library.scan" : "library.scanStatic", ct);
+            string userRoot = context.Root;
 
             try
             {
                 // 四类互不依赖：并行跑，总耗时取最慢的那一类，而不是四类相加。
                 // 之前串行 4 段，机械盘上光是等 I/O 就要好几秒。
-                Task<IReadOnlyList<CharacterCard>> characters = Task.Run(() => LoadCharacters(ct), ct);
-                Task<IReadOnlyList<WorldBook>> worlds = Task.Run(() => LoadWorldBooks(ct), ct);
-                Task<IReadOnlyList<ChatArchive>> chats = Task.Run(() => LoadChats(ct), ct);
-                Task<IReadOnlyList<PresetFile>> presets = Task.Run(() => LoadPresets(ct), ct);
+                Task<IReadOnlyList<CharacterCard>> characters = Task.Run(() => LoadCharacters(context, ct), ct);
+                Task<IReadOnlyList<WorldBook>> worlds = Task.Run(() => LoadWorldBooks(context, ct), ct);
+                Task<IReadOnlyList<ChatArchive>> chats = recentChats == null
+                    ? Task.Run(() => LoadChats(context, ct), ct)
+                    : Task.FromResult(recentChats);
+                Task<IReadOnlyList<PresetFile>> presets = Task.Run(() => LoadPresets(context, ct), ct);
 
                 await Task.WhenAll(characters, worlds, chats, presets).ConfigureAwait(false);
 
@@ -210,21 +184,21 @@ namespace AstraBrew_Launcher.Services
             }
         }
 
-        private static IReadOnlyList<CharacterCard> LoadCharacters(CancellationToken ct = default)
+        private static IReadOnlyList<CharacterCard> LoadCharacters(LibraryLoadContext context, CancellationToken ct = default)
         {
             var cards = new List<CharacterCard>();
-            string root = CharactersDirectory();
+            string root = Prefer(Path.Combine(context.Root, "characters"));
 
             if (!Directory.Exists(root))
             {
                 return cards;
             }
 
-            string userRoot = UserDirectory();
+            string userRoot = context.Root;
             Dictionary<string, CharacterIndexEntry>? index = LibraryIndex.LoadCharacters(userRoot);
             int miss = 0;
 
-            foreach (string file in SafeFiles(root, "*.png", "*.json"))
+            foreach (string file in LibraryFiles.SafeFiles(root, "*.png", "*.json"))
             {
                 ct.ThrowIfCancellationRequested();
 
@@ -249,7 +223,7 @@ namespace AstraBrew_Launcher.Services
 
             if (miss > 0 || index is null)
             {
-                LibraryIndex.SaveCharacters(userRoot, ordered);
+                context.SaveCharacters = true;
             }
 
             RuntimeLog.Info($"res.index kind=characters files={ordered.Count} miss={miss}");
@@ -397,21 +371,24 @@ namespace AstraBrew_Launcher.Services
         }
 
         /// <summary>只读世界书（工作台绑定内嵌世界书时用得到，不必把角色卡与聊天也扫一遍）。</summary>
-        public static IReadOnlyList<WorldBook> LoadWorldBooks(CancellationToken ct = default)
+        public static IReadOnlyList<WorldBook> LoadWorldBooks(CancellationToken ct = default) =>
+            LoadWorldBooks(new LibraryLoadContext(UserDirectory(), L.CurrentTag), ct);
+
+        private static IReadOnlyList<WorldBook> LoadWorldBooks(LibraryLoadContext context, CancellationToken ct = default)
         {
             var books = new List<WorldBook>();
-            string root = WorldsDirectory();
+            string root = Prefer(Path.Combine(context.Root, "worlds"));
 
             if (!Directory.Exists(root))
             {
                 return books;
             }
 
-            string userRoot = UserDirectory();
+            string userRoot = context.Root;
             Dictionary<string, WorldIndexEntry>? index = LibraryIndex.LoadWorlds(userRoot);
             int miss = 0;
 
-            foreach (string file in SafeFiles(root, "*.json"))
+            foreach (string file in LibraryFiles.SafeFiles(root, "*.json"))
             {
                 ct.ThrowIfCancellationRequested();
 
@@ -463,7 +440,7 @@ namespace AstraBrew_Launcher.Services
 
             if (miss > 0 || index is null)
             {
-                LibraryIndex.SaveWorlds(userRoot, ordered);
+                context.SaveWorlds = true;
             }
 
             RuntimeLog.Info($"res.index kind=worlds files={ordered.Count} miss={miss}");
@@ -542,10 +519,11 @@ namespace AstraBrew_Launcher.Services
             }
         }
 
-        private static IReadOnlyList<ChatArchive> LoadChats(CancellationToken ct = default)
+        internal static IReadOnlyList<ChatArchive> LoadChats(LibraryLoadContext context, CancellationToken ct = default)
         {
+            using var trace = new PerformanceTrace("library.chats", ct);
             var chats = new List<ChatArchive>();
-            string root = ChatsDirectory();
+            string root = Prefer(Path.Combine(context.Root, "chats"));
 
             if (!Directory.Exists(root))
             {
@@ -564,11 +542,17 @@ namespace AstraBrew_Launcher.Services
 
             foreach (string folder in folders)
             {
+                ct.ThrowIfCancellationRequested();
                 string group = System.IO.Path.GetFileName(folder);
 
-                foreach (string file in SafeFiles(folder, "*.jsonl"))
+                // 目录枚举已返回大小和修改时间，避免再逐个文件查询一次元数据。
+                FileInfo[] files;
+                try { files = new DirectoryInfo(folder).GetFiles("*.jsonl"); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                foreach (var file in files)
                 {
-                    ChatArchive? chat = ReadChat(group, file);
+                    ct.ThrowIfCancellationRequested();
+                    ChatArchive? chat = ReadChat(group, file, ct);
                     if (chat is not null)
                     {
                         chats.Add(chat);
@@ -582,11 +566,11 @@ namespace AstraBrew_Launcher.Services
                 .ToList();
         }
 
-        private static ChatArchive? ReadChat(string group, string file)
+        private static ChatArchive? ReadChat(string group, FileInfo info, CancellationToken ct)
         {
             try
             {
-                var info = new FileInfo(file);
+                string file = info.FullName;
 
                 // 只留最后 8 条做预览，但整条存档可能有几千行。
                 // 旧实现是「每一行都 JsonDocument.Parse 一遍，再丢掉除最后 8 条以外的结果」——
@@ -598,6 +582,7 @@ namespace AstraBrew_Launcher.Services
 
                 foreach (string raw in File.ReadLines(file, Encoding.UTF8))
                 {
+                    ct.ThrowIfCancellationRequested();
                     if (string.IsNullOrWhiteSpace(raw))
                     {
                         continue;
@@ -713,36 +698,20 @@ namespace AstraBrew_Launcher.Services
             }
         }
 
-        private static IReadOnlyList<PresetFile> LoadPresets(CancellationToken ct = default)
+        private static IReadOnlyList<PresetFile> LoadPresets(LibraryLoadContext context, CancellationToken ct = default)
         {
             var presets = new List<PresetFile>();
-            var order = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (string folder in PresetDirectories())
+            foreach (string file in LibraryFiles.Presets(context.Root))
             {
-                string label = System.IO.Path.GetFileName(folder);
-                order[label] = order.Count;
-
-                foreach (string file in SafeFiles(folder, "*.json"))
-                {
-                    ct.ThrowIfCancellationRequested();
-
-                    PresetFile? preset = ReadPreset(label, file);
-                    if (preset is not null)
-                    {
-                        presets.Add(preset);
-                    }
-                }
+                ct.ThrowIfCancellationRequested();
+                if (ReadPreset(file) is { } preset)
+                    presets.Add(preset);
             }
 
-            // 按来源目录分组（OpenAI 在最前），组内最近改过的排前面
-            return presets
-                .OrderBy(preset => order.TryGetValue(preset.Folder, out int index) ? index : 99)
-                .ThenByDescending(preset => preset.Modified)
-                .ToList();
+            return presets.OrderByDescending(preset => preset.Modified).ToList();
         }
 
-        private static PresetFile? ReadPreset(string folder, string file)
+        private static PresetFile? ReadPreset(string file)
         {
             try
             {
@@ -750,13 +719,11 @@ namespace AstraBrew_Launcher.Services
                 JsonElement root = document.RootElement;
                 var info = new FileInfo(file);
 
-                // 结构化生成参数在各家接口上字段名不同，取第一个有值的。
-                // 预设文件按来源分四种（OpenAI / TextGen / KoboldAI / NovelAI），
-                // 只认 openai_* 会让另外三家全部显示成「模型 —、上下文 —」。
+                // 按目录筛选，不按模型或接口筛选：聊天补全预设也可使用其他服务商。
                 string model = FirstText(root, "openai_model", "claude_model", "google_model",
                     "openrouter_model", "mistralai_model", "custom_model", "model") ?? "—";
 
-                string api = Text(root, "chat_completion_source") ?? ApiOfFolder(folder);
+                string api = Text(root, "chat_completion_source") ?? "openai";
 
                 int maxContext = Int(root, "openai_max_context")
                     ?? Int(root, "max_context_length")
@@ -797,7 +764,7 @@ namespace AstraBrew_Launcher.Services
                 }
 
                 return new PresetFile(
-                    folder,
+                    LibraryFiles.PresetFolder,
                     System.IO.Path.GetFileName(file),
                     file,
                     info.Length,
@@ -817,16 +784,6 @@ namespace AstraBrew_Launcher.Services
                 return null;
             }
         }
-
-        /// <summary>预设目录 → 它对应的接口名，与酒馆 settings.json 里的 <c>main_api</c> 取值一致。</summary>
-        private static string ApiOfFolder(string folder) => folder switch
-        {
-            "OpenAI Settings" => "openai",
-            "TextGen Settings" => "textgenerationwebui",
-            "KoboldAI Settings" => "kobold",
-            "NovelAI Settings" => "novel",
-            _ => "—",
-        };
 
         /// <summary><c>prompt_order</c> 里声明的启用状态：形如
         /// <c>[{ "character_id": 100000, "order": [{ "identifier": "main", "enabled": true }] }]</c>。
@@ -889,11 +846,12 @@ namespace AstraBrew_Launcher.Services
         /// 列表里就多一条打不开的空卡，用户还得自己回去找是哪个文件。
         /// 单个文件不合格只跳过它，不影响同批其它文件。
         /// </summary>
-        public static Task<ImportReport> ImportAsync(ResourceKind kind, string folder, IEnumerable<string> files)
+        public static Task<ImportReport> ImportAsync(ResourceKind kind, string folder, IEnumerable<string> files, IProgress<int>? progress = null)
         {
             return Task.Run(() =>
             {
                 int imported = 0;
+                string? lastPath = null;
                 var failed = new List<ImportFailure>();
 
                 try
@@ -921,16 +879,19 @@ namespace AstraBrew_Launcher.Services
                                 continue;
                             }
 
-                            File.Copy(file, UniquePath(folder, name), overwrite: false);
+                            string destination = UniquePath(folder, name);
+                            File.Copy(file, destination, overwrite: false);
+                            lastPath = destination;
                             imported++;
                         }
                         catch (Exception ex)
                         {
                             failed.Add(new ImportFailure(name, ex.Message));
                         }
+                        finally { progress?.Report(imported + failed.Count); }
                     }
 
-                    return new ImportReport(imported, failed, null);
+                    return new ImportReport(imported, failed, null, lastPath);
                 }
                 catch (Exception ex)
                 {
@@ -1200,29 +1161,6 @@ namespace AstraBrew_Launcher.Services
                 keys.Count > 0 ? L.F("Lib.KeysLine", string.Join(L.Get("Common.List.And"), keys)) : L.Get("Wb.Entry.NoKeys"),
                 Text(entry, "content") ?? string.Empty,
                 enabled);
-        }
-
-        /// <summary>只枚举文件，目录不存在或没权限都返回空——页面按「没有资源」显示。</summary>
-        private static IEnumerable<string> SafeFiles(string folder, params string[] patterns)
-        {
-            foreach (string pattern in patterns)
-            {
-                string[] files;
-
-                try
-                {
-                    files = Directory.GetFiles(folder, pattern, SearchOption.TopDirectoryOnly);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    continue;
-                }
-
-                foreach (string file in files)
-                {
-                    yield return file;
-                }
-            }
         }
 
         private static string? Text(JsonElement element, string name)

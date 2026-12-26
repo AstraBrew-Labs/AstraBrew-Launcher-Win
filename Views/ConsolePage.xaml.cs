@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -30,7 +32,7 @@ namespace AstraBrew_Launcher.Views
         {
             InitializeComponent();
 
-            ActualThemeChanged += (_, _) => RenderLogs();
+            ActualThemeChanged += (_, _) => { if (IsLoaded) RenderLogs(); };
         }
 
         // ==================== 生命周期 ====================
@@ -38,8 +40,13 @@ namespace AstraBrew_Launcher.Views
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
             // 先减后加：同一页面重复 Loaded 时不该累积多份订阅
+            AppReadiness.Changed -= Runtime_Changed;
+            TavernInstances.Changed -= Runtime_Changed;
             TavernRuntime.Changed -= Runtime_Changed;
+            AppReadiness.Changed += Runtime_Changed;
+            TavernInstances.Changed += Runtime_Changed;
             TavernRuntime.Changed += Runtime_Changed;
+            _ = AppReadiness.RefreshAsync();
             TavernRuntime.Logged -= Runtime_Logged;
             TavernRuntime.Logged += Runtime_Logged;
             TavernRuntime.Cleared -= Runtime_Cleared;
@@ -54,12 +61,28 @@ namespace AstraBrew_Launcher.Views
             LanguageSwitch.LanguageChanged -= OnLanguageChanged;
             LanguageSwitch.LanguageChanged += OnLanguageChanged;
 
+            _progressTimer.Tick -= UpdateProgress;
+            _progressTimer.Tick += UpdateProgress;
+            _batch.Tick -= FlushLogs;
+            _batch.Tick += FlushLogs;
+            LogList.ApplyTemplate();
+            _scroll = FindScroll(LogList);
+            if (_scroll != null) _scroll.ViewChanged += LogScroll_ViewChanged;
             RenderLogs();
             ApplyState();
         }
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
+            if (_scroll != null) _scroll.ViewChanged -= LogScroll_ViewChanged;
+            _scroll = null;
+            _progressTimer.Stop();
+            _progressTimer.Tick -= UpdateProgress;
+            _batch.Stop();
+            _batch.Tick -= FlushLogs;
+            _pending.Clear();
+            AppReadiness.Changed -= Runtime_Changed;
+            TavernInstances.Changed -= Runtime_Changed;
             TavernRuntime.Changed -= Runtime_Changed;
             TavernRuntime.Logged -= Runtime_Logged;
             TavernRuntime.Cleared -= Runtime_Cleared;
@@ -82,14 +105,31 @@ namespace AstraBrew_Launcher.Views
 
         private void Runtime_Changed(object? sender, EventArgs e) => ApplyState();
 
-        private void Runtime_Logged(object? sender, TavernLogEntry entry) => AppendLine(entry);
+        private void Runtime_Logged(object? sender, TavernLogEntry entry)
+        {
+            _pending.Enqueue(entry);
+            if (!_batch.IsEnabled) _batch.Start();
+        }
 
         /// <summary>启动前日志被整体清空：列表要重画，否则旧行会一直留在界面上。</summary>
-        private void Runtime_Cleared(object? sender, EventArgs e) => RenderLogs();
+        private void Runtime_Cleared(object? sender, EventArgs e)
+        {
+            SetFollow(true);
+            RenderLogs();
+        }
 
         // ==================== 状态 ====================
 
         private bool IsLight => ActualTheme == ElementTheme.Light;
+
+        private readonly DispatcherTimer _progressTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+
+        private void UpdateProgress(object? sender, object args)
+        {
+            if (IsLoaded && TavernRuntime.State.State == TavernRunState.Starting)
+                StatusText.Text = TavernRuntime.ProgressText;
+            else _progressTimer.Stop();
+        }
 
         private void ApplyState()
         {
@@ -112,6 +152,17 @@ namespace AstraBrew_Launcher.Views
             StatusText.Foreground = brush;
             StatusPill.Background = new SolidColorBrush(Color.FromArgb(0x1F, color.R, color.G, color.B));
 
+            var action = AppReadiness.Actions;
+            StartButton.IsEnabled = RestartButton.IsEnabled = action.CanStart && !AppReadiness.Checking;
+            StartLabel.Text = L.Get(AppReadiness.Checking ? "Dashboard.Phase.Runtime" : action.ActionKey);
+            ResolveButton.Visibility = action.Block == LaunchBlock.None ? Visibility.Collapsed : Visibility.Visible;
+            ResolveButton.Content = LaunchHelp.Label(action);
+            if (state.State == TavernRunState.Starting)
+            {
+                StatusText.Text = TavernRuntime.ProgressText;
+                if (!_progressTimer.IsEnabled) _progressTimer.Start();
+            }
+            else _progressTimer.Stop();
             bool running = state.IsRunning;
             bool busy = state.IsBusy;
 
@@ -191,7 +242,9 @@ namespace AstraBrew_Launcher.Views
 
         // ==================== 指令 ====================
 
-        private void Start_Click(object sender, RoutedEventArgs e) => _ = TavernRuntime.StartAsync();
+        private void Start_Click(object sender, RoutedEventArgs e) => _ = AppReadiness.RunAsync();
+
+        private void Resolve_Click(object sender, RoutedEventArgs e) => LaunchHelp.Open();
 
         private async void Stop_Click(object sender, RoutedEventArgs e)
         {
@@ -241,7 +294,7 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
-            await TavernRuntime.RestartAsync();
+            await AppReadiness.RunAsync();
         }
 
         /// <summary>不可逆操作前的确认框；返回 false 表示用户取消。</summary>
@@ -268,172 +321,6 @@ namespace AstraBrew_Launcher.Views
             }
 
             return await dialog.ShowAsync() == ContentDialogResult.Primary;
-        }
-
-        // ==================== 日志 ====================
-
-        /// <summary>行数胶囊单独抽出来：换语言、追加行、清空日志三处都要重写它。</summary>
-        private void UpdateLogCount()
-        {
-            if (LogCountText is not null)
-            {
-                int count = TavernRuntime.Logs.Count;
-
-                // 单数另给一条：英文里「1 lines」这种一眼就是 bug
-                LogCountText.Text = L.F(count == 1 ? "Console.Log.Line" : "Console.Log.Lines", count);
-            }
-        }
-
-        private void RenderLogs()
-        {
-            LogStack.Children.Clear();
-
-            foreach (TavernLogEntry entry in TavernRuntime.Logs)
-            {
-                LogStack.Children.Add(BuildLogLine(entry));
-            }
-
-            UpdateLogCount();
-            ScrollToEnd();
-        }
-
-        private void AppendLine(TavernLogEntry entry)
-        {
-            LogStack.Children.Add(BuildLogLine(entry));
-            UpdateLogCount();
-
-            // 超过上限时最老的行已经被服务层丢掉，界面上也得跟着去掉一行
-            while (LogStack.Children.Count > TavernRuntime.Logs.Count)
-            {
-                LogStack.Children.RemoveAt(0);
-            }
-
-            if (_autoFollow)
-            {
-                ScrollToEnd();
-            }
-        }
-
-        private TextBlock BuildLogLine(TavernLogEntry entry)
-        {
-            var line = new TextBlock
-            {
-                Style = (Style)Resources["LogLineTextStyle"],
-                TextWrapping = TextWrapping.Wrap,
-            };
-
-            line.Inlines.Add(new Run
-            {
-                Text = entry.Time.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + "  ",
-                Foreground = new SolidColorBrush(
-                    IsLight ? Color.FromArgb(255, 138, 138, 138) : Color.FromArgb(255, 128, 128, 128)),
-            });
-
-            (string tag, Color color) = entry.Kind switch
-            {
-                TavernLogKind.System => ("SYS ", SystemColor),
-                TavernLogKind.Info => ("INFO", InfoColor),
-                TavernLogKind.Success => ("OK  ", SuccessColor),
-                TavernLogKind.Warning => ("WARN", WarningColor),
-                TavernLogKind.Error => ("ERR ", ErrorColor),
-                _ => ("OUT ", MutedColor),
-            };
-
-            line.Inlines.Add(new Run
-            {
-                Text = tag + "  ",
-                Foreground = new SolidColorBrush(color),
-                FontWeight = FontWeights.SemiBold,
-            });
-
-            line.Inlines.Add(new Run
-            {
-                Text = entry.Display,
-                Foreground = new SolidColorBrush(
-                    entry.Kind == TavernLogKind.Output ? PrimaryTextColor : color),
-            });
-
-            return line;
-        }
-
-        /// <summary>
-        /// 自动跟随下我们主动滚到的位置。
-        /// 用它区分「用户往上拖了」与「刚追加了一行、内容变长」——
-        /// 只看「离底部多远」的话，酒馆刷屏时会一路把自己判成「已暂停跟随」。
-        /// </summary>
-        private double _followTarget;
-
-        private void ScrollToEnd()
-        {
-            LogScroll.UpdateLayout();
-            _followTarget = LogScroll.ScrollableHeight;
-            LogScroll.ChangeView(null, _followTarget, null, true);
-        }
-
-        private void LogScroll_ViewChanged(object sender, ScrollViewerViewChangedEventArgs e)
-        {
-            if (!_autoFollow)
-            {
-                // 用户自己拖回底部就恢复跟随
-                if (LogScroll.VerticalOffset >= LogScroll.ScrollableHeight - 8)
-                {
-                    SetFollow(true);
-                }
-
-                return;
-            }
-
-            // 明显低于我们上次滚到的位置 = 用户往上翻了
-            if (LogScroll.VerticalOffset < _followTarget - 40)
-            {
-                SetFollow(false);
-            }
-        }
-
-        private void SetFollow(bool follow)
-        {
-            _autoFollow = follow;
-            FollowButton.Visibility = follow ? Visibility.Collapsed : Visibility.Visible;
-            FollowStateText.Text = L.Get(follow ? "Console.Log.Following" : "Console.Log.Paused");
-        }
-
-        private void Follow_Click(object sender, RoutedEventArgs e)
-        {
-            SetFollow(true);
-            ScrollToEnd();
-        }
-
-        private void Clear_Click(object sender, RoutedEventArgs e) => TavernRuntime.ClearLogs();
-
-        private async void Export_Click(object sender, RoutedEventArgs e)
-        {
-            string directory = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Temp",
-                "astrabrew-launcher");
-            Directory.CreateDirectory(directory);
-
-            string path = Path.Combine(
-                directory,
-                $"tavern-console-{DateTime.Now:yyyyMMdd-HHmmss}.log");
-
-            try
-            {
-                var builder = new StringBuilder();
-
-                foreach (TavernLogEntry entry in TavernRuntime.Logs)
-                {
-                    builder.AppendLine(
-                        $"{entry.Time:HH:mm:ss}  {entry.Kind.ToString().ToUpperInvariant(),-7}{entry.Display}");
-                }
-
-                await File.WriteAllTextAsync(path, builder.ToString());
-                AppNotify.Success(L.Get("Console.Export.Ok.Title"), path);
-            }
-            catch (Exception ex)
-            {
-                AppNotify.Error(L.Get("Console.Export.Fail.Title"), ex.Message);
-            }
         }
 
         // ==================== 设备访问 ====================

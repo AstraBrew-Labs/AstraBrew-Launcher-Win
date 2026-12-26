@@ -132,16 +132,19 @@
                     Spacing="8">
                     <ToggleButton
                         x:Name="InfoChip"
+                        CornerRadius="8"
                         Click="Level_Changed"
                         controls:Loc.Content="Logs.Level.Info"
                         IsChecked="True" />
                     <ToggleButton
                         x:Name="WarningChip"
+                        CornerRadius="8"
                         Click="Level_Changed"
                         controls:Loc.Content="Logs.Level.Warning"
                         IsChecked="True" />
                     <ToggleButton
                         x:Name="ErrorChip"
+                        CornerRadius="8"
                         Click="Level_Changed"
                         controls:Loc.Content="Logs.Level.Error"
                         IsChecked="True" />

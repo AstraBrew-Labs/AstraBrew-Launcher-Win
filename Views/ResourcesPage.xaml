@@ -1028,6 +1028,8 @@
                             Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                             TextAlignment="Center"
                             TextWrapping="Wrap" />
+                        <Button x:Name="EmptyImport" Click="Import_Click" HorizontalAlignment="Center"
+                                controls:Loc.Content="Resources.Import.Empty.Text" />
                     </StackPanel>
 
                     <!--  卡底：排序说明  -->
@@ -1111,7 +1113,7 @@
                                 </StackPanel>
                             </Button>
                             <Button
-                                Click="Delete_Click"
+                                x:Name="DeleteResource" Click="Delete_Click"
                                 controls:Loc.Name="Res.Detail.Delete.Name"
                                 controls:Loc.ToolTip="Res.Detail.Delete.Tip"
                                 Style="{StaticResource DangerIconButtonStyle}">

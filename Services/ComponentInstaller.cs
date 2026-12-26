@@ -223,6 +223,7 @@ namespace AstraBrew_Launcher.Services
 
                 reporter.Send(InstallStage.Done, L.Get("Ins.Stage.Done"), 100, force: true);
                 log.Info(L.F("Cmp.Log.Done", sourceName));
+                RuntimeProbe.Invalidate();
                 return new InstallResult(true, InstallError.None, L.Get("Ins.Stage.Done"), null, log.FilePath);
             }
             catch (OperationCanceledException)

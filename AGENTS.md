@@ -430,6 +430,7 @@ v[版本号]-[type]     v0.0.0-Beta.0 v0.3.0-Beta.0 v1.0.0-preview.2
 
 ### C# 侧：`Services/L.cs`
 
+- 设置搜索直接索引两份 `.resw` 的设置行（作为 EmbeddedResource 嵌入，不重复注册 PRI）。无包环境中 MRT 的单独语言上下文可能仍然返回显示语言。`L` 只缓存当前语言命中的资源模板，换语言即清空。
 - `L.Get(key)`：取不到时**返回 key 原文**（界面上一眼能看见拼错），DEBUG 下写 `%TEMP%\astrabrew-launcher\i18n.log`。
 - `L.F(key, args)`：带参数的句式。resw 里写完整的一句话（`{0}`），**禁止**代码里「前半句 + 变量 + 后半句」，
   英文语序不一样，拼出来一定是错的。
@@ -514,7 +515,8 @@ v[版本号]-[type]     v0.0.0-Beta.0 v0.3.0-Beta.0 v1.0.0-preview.2
 所有按钮圆角统一 8（与卡片同档），不要出现 4 以下的按钮圆角。
 
 - 全局默认值在 `Styles/Controls.xaml` 顶部的隐式 `Button` 样式里，覆盖所有没显式挂 Style 的
-  按钮（含代码里 `new Button` 出来的）；
+  按钮（含代码里 `new Button` 出来的）；动态切回普通按钮用 `StandardActionButtonStyle`，
+  不要给 `Style` 赋 `null`，它会跳过隐式样式，导致圆角变成 0；
 - 显式挂 Style 的按钮不受隐式样式影响，各自样式里必须自己写 `CornerRadius=8`
   ——新增按钮样式时照抄这条；
 - 强调按钮用 `AccentActionButtonStyle`（= 框架 `AccentButtonStyle` + 圆角 8），
@@ -611,7 +613,7 @@ v[版本号]-[type]     v0.0.0-Beta.0 v0.3.0-Beta.0 v1.0.0-preview.2
   「前缀-日期」形式的名字，取这个名字它就不会被当成运行日志删掉（也正是「跨天还能看到上次那屏」的前提）。
 - 写入：`RuntimeLog` 的落盘线程里，`LogArea.Tavern` 的行写完全间日志后同时追加一份到存档，
   格式与运行日志一致（`yyyy-MM-dd HH:mm:ss.fff TAG  文字`）。读回来按 TAG 还原级别。
-- 读取：`TavernRuntime.RestoreConsoleHistory()` 在 `App.OnLaunched` 里、**认领 PM2 之前**调用一次，
+- 读取：`TavernRuntime.RestoreConsoleHistoryAsync()` 在 `App.OnLaunched` 里与窗口构造并行读取，**认领 PM2 之前**等待回填；清空或重启会使旧读取失效，
   把最近 2000 行填回 `_logs` 并触发 `Cleared`，控制台由此重画。
 - 大小：超过 2 MB 时在会话开始裁到 1 MB（按行首对齐），自己管，不指望清理策略。
 - 为什么不用 `tavern-*.log`：那份受「只保留当天 + 容量上限」约束，昨天下班前的内容今天就没了，
@@ -765,9 +767,9 @@ v[版本号]-[type]     v0.0.0-Beta.0 v0.3.0-Beta.0 v1.0.0-preview.2
 2. **遮罩盖住直到首屏就绪**：`BootOverlay`（XAML 里最后一个子元素，背景不透明）
    覆盖导航与内容，挡住这期间所有点击。收起时机是「第一页 `Loaded` + 至少 420ms」，
    `Loaded` 最多等 6 秒；超时也放行——宁可露出空页面，也不能把界面永久锁死。
-3. **重活排在遮罩之后**：运行环境探测（6 个子进程）与指标扫描（数磁盘）在遮罩撤掉后
-   350ms 才开始，仪表盘自己也把这两件事推迟 700ms（`PrimeAfterBootAsync`）。
-   启动前后各写一条 `%TEMP%\astrabrew-launcher\boot.log`（3 行），慢的时候先看它。
+3. **按需创建引导**：已完成引导时不创建引导控件；首次引导结束才创建默认仪表盘。侧栏高亮用 `SyncSelection`，直接赋 `SelectedItem` 会提前导航。`StartupCoordinator` 同时等待遮罩解除后 350ms 和引导结束，完成运行环境检查后释放仪表盘采集，之后错开 650ms 预热资源。不要在页面另设启动延迟。
+4. **测量**：`boot.log` 只覆盖导航后的遮罩阶段；完整进程耗时看运行日志 `perf boot.interactive processMs`，另有 `nav.*`、`probe.*`、`metrics.*`、`library.*`、`console.*`、`start.*`。性能日志不得带用户内容或密钥。冷、热启动需分别采集，不可用遮罩时间代替进程耗时。
+5. **自动回归**：`dotnet run --project tests/Launcher.Tests.csproj` 运行独立 .NET 8 检查，使用临时目录与模拟资源解析器，不读取实际酒馆。`tools/measure-performance.ps1` 离线汇总指定日志；取样方法和已知局限见 `tests/Performance.md`。
 
 ### 前置条件：`Services/AppReadiness.cs`
 
@@ -825,10 +827,9 @@ v[版本号]-[type]     v0.0.0-Beta.0 v0.3.0-Beta.0 v1.0.0-preview.2
 `PrimaryActionButton.IsEnabled = false`，文案换成「需先装酒馆实例」/「需先装运行环境」，
 ToolTip 里写清楚去哪装。`PrimaryAction_Click` 里再兜一层同样的判断（键盘回车也能触发）。
 
-- `_instanceReady` 来自 `TavernInstances.Current`，`Instances_Changed` 时重算；
-- `_runtimeReady` 来自 `RuntimeProbe.ProbeAsync(LauncherSettings.Runtime)` 的结果
-  （`Node != null && Npm != null`），探测完由 `SyncRuntimeLabelAsync()` 回写并重算按钮。
-- 两个标记的初值都是 `true`：首帧还没探测完就把按钮画灰，会让人以为坏了。
+- 仪表盘、控制台都使用 `AppReadiness.Actions` 和 `RunAsync()`，启动前复核当前实例、环境和操作状态；实例或环境缺失也不得阻止停止现有酒馆。
+- `TavernActionState` 根据安装、依赖、运行环境与进程状态计算操作文案。`LaunchHelp` 负责定位版本管理或设置的运行环境分组。
+- `RuntimeProbe` 依环境来源、数据根复用进行中的任务，完成结果保留 30 秒；安装或迁移环境后显式失效。`TavernMetricsService` 按安装和数据目录隔离，保留 20 秒缓存，强制刷新不重复启动同一正在执行的任务。
 
 ## 端口占用：先检测、再尝试解除、最后才引导
 
@@ -842,8 +843,11 @@ ToolTip 里写清楚去哪装。`PrimaryAction_Click` 里再兜一层同样的�
 - **防抖期间不禁用输入框，真正开始测才禁用**（`SetPortEditing(false)`）。
   把 320 ms 也算进禁用窗口的话，用户每敲一次数字手都会被锁住；反过来完全不禁用又会出现
   「提示是旧端口的结论、用户以为在说新端口」。
-- 检测完无论结果都恢复可编辑（`finally` 里，取消路径由新一次检测负责）。
-  **离开页面要主动取消并恢复**：禁用是检测加上去的，取消后没人负责撤销，页面复用时会一直是灰的。
+- 配置页以 `TavernRuntime.State.PortState` 为准：启动和停止期间不绑端口，运行时只豁免实际监听的端口，
+  两版输入框全程锁定；停止或启动失败后马上重新检测。不要改动启动前的端口冲突保护。
+  保存其他字段不回写锁定的端口；导入或恢复配置会改变顶层 `port` 时提示先停服，不拦截其他字段的修改。
+- `Loaded` / `Unloaded` 对称订阅、退订 `TavernRuntime.Changed`；状态变化或离页取消旧检测，
+  只有当前检测可在 `finally` 按运行状态恢复编辑，避免迟到的结果解除运行锁。
 - 空闲 → 「端口 11451 可用」；被占用 → 「端口 11451 已被 python.exe 占用，请换一个」
   （占用时才查 netstat 拿进程名，空闲路径不付这个代价）。
 - 范围错误（< 1024 / > 65535）另有「范围错误」一行，两个提示不要合成一行互相盖掉。
@@ -899,6 +903,9 @@ ToolTip 里写清楚去哪装。`PrimaryAction_Click` 里再兜一层同样的�
 
 ## 设置版本（小白版 / 高手版）
 
+- `SettingsPage` 仅短时复用控件树：离开一分钟后释放 Frame 缓存，离页立即清掉展开过的字体候选。重入在 `OnNavigatedTo` 里按当前配置回填，不依赖构造函数。静态事件在 `Loaded` / `Unloaded` 成对订退，异步回填需校验访问代次。
+- 单项设置变更可通过 `LauncherSettings.Change.Setter` 与 `nameof` 识别，只通知相关 UI；批量回填或未知通知保留完整刷新。不要跳过 `SettingsStore` 的落盘通知。
+
 设置页有两种呈现，和酒馆配置页同一套交互：`Services/LauncherSettings.cs` 的 `Level`
 （落盘 `[ui] level = "simple" | "advanced"`，默认 `simple`）。
 
@@ -927,6 +934,7 @@ ToolTip 里写清楚去哪装。`PrimaryAction_Click` 里再兜一层同样的�
   写 `Application.Resources` 顶层无效（主题字典优先级更高），字体也**不能**在 `App` 构造函数里改
   ——那会让启动直接 fail-fast（无托管异常、无日志）。图标字体与 `Consolas` 保持不动。
   下拉项（`ComboBoxItem`）跳过不刷：字体选择器用每项自己的字做预览，覆盖了就看不出观感。
+  `SettingsPage.Fonts.cs` 只在首次展开时追加候选，切换语言原位更新标签；切勿在下拉弹层关闭动画中清空 Items 再重选（实测跟随系统时触发 0xC000027B）。
   候选表由 `Services/FontCatalog.cs` 用 GDI `EnumFontFamiliesEx` 枚举——**不要**改成翻字体目录猜文件名，
   文件名（msyh.ttc）和 XAML 要的族名（Microsoft YaHei UI）不是一回事；也**不要**写死几个方案。
 - **内置字体**：`Assets/Fonts/` 里的 4 个 ttf 随包分发，是出厂默认（配置值 `embedded`），
@@ -1818,6 +1826,11 @@ Primary=覆盖 / Secondary=合并 / Close=取消），两者都只写全局那�
 
 ## 资源管理（真实环境）
 
+- `LibraryLoadContext` 固定用户目录和语言，对象身份即加载代次。静态资源变化由 `LibraryWatcher` 在通知页面之前使服务缓存失效，离页也能生效。页面取消只取消自身等待，旧任务不得更新索引、监听或当前视图。
+- 聊天文件不做逐次监听；静态文件变动可沿用同目录、同语言且不足一分钟的聊天列表，只有真正读过聊天才更新时间。目录重绑、换根、换语言、手动刷新不得复用。启停结束由主窗口通知服务作废聊天，离页也有效。资源页与工作台之间按完整路径恢复选择。
+- `LibraryCache` 独占扫描取消权，切换代次才取消扫描。`library.scan` / `library.scanStatic` / `library.chats` 分别记录全量、复用聊天的静态扫描和聊天读取，取消的样本另记 `.cancelled`，不能混算。
+- `ResourcesPage.Loading.cs` 管理快照生命周期；`ConsolePage.Logs.cs` 用虚拟化列表和有界批次显示服务保留的 2,000 行；`DashboardPage.Metrics.cs` 管理统计刷新；设置搜索见 `SettingsPage.Search.cs`。
+
 数据层是 `Services/TavernLibrary.cs`，只读磁盘；导入 / 删除由页面调用 `ImportAsync` 与 `ShellFile`。
 
 | 分类 | 目录 | 解析方式 |
@@ -1825,15 +1838,14 @@ Primary=覆盖 / Secondary=合并 / Close=取消），两者都只写全局那�
 | 角色卡 | `<userRoot>/characters/*.png`、`*.json` | PNG 块链里的 `tEXt`/`zTXt` 找 `ccv3`（v3）或 `chara`（v2 兼容），base64 → JSON；`IHDR` 取像素尺寸。JSON 卡直接按 `chara_card_v2/v3` 读 |
 | 世界书 | `<userRoot>/worlds/*.json` | `entries` 可能是对象字典也可能是数组，两种都认；`disable` = 停用 |
 | 对话 | `<userRoot>/chats/<角色>/*.jsonl` | 逐行一个 JSON，`is_user` / `mes` / `send_date`；只留最后 8 条做预览，条数全量数 |
-| 预设 | `<userRoot>/* Settings/*.json` | `prompt_order` 决定每条提示词的启停；OpenAI 之外的来源字段名不同（见下） |
+| 预设 | `<userRoot>/OpenAI Settings/*.json` | `prompt_order` 决定每条提示词的启停；按最近修改排序 |
 
 - **`userRoot` 要用 `TavernRuntime.ResolveUserRoot()`**，不是 `ResolveDataRoot()`：
   后者在实例模式下返回的是代码目录，而酒馆没传 `--dataRoot` 时用的是 `<代码目录>/data`。
   另外全局数据目录可能刚切过去、只有空壳，方法里带「没有 `default-user` 就回退另一处」的兜底，
   否则资源页会突然一片空白，看起来像数据被删了。仪表盘的指标也改用同一个方法。
-- **预设不是只有 OpenAI**：`TextGen Settings` 用 `max_context_length` / `genamt`，
-  `NovelAI` 用别的字段，`chat_completion_source` 也只有 OpenAI 预设里有。
-  所以模型 / 上下文 / 上限要按候选字段依次取，接口名按来源目录映射；列表按来源目录**分组**显示。
+- **预设管理只认 `OpenAI Settings`**：扫描、监听、打开目录、导入共用 `LibraryFiles.PresetDirectory`，
+  目录缺失时显示空列表，不回退到其他 `* Settings`。按文件所在目录筛选，不按模型或 `chat_completion_source` 筛选。
 - **缩略图按解码宽度取**（`BitmapImage.DecodePixelWidth`，列表 96 / 详情 264）。
   直接绑原图，二十张 3 MB 的卡会把页面拖住好几秒。
 - **导入不覆盖**：同名文件加 `(2)` 后缀；预设统一进 `OpenAI Settings`，别让用户猜该放哪一家。
@@ -1907,9 +1919,11 @@ Primary=覆盖 / Secondary=合并 / Close=取消），两者都只写全局那�
 - **列表项里不要放长文本 TextBox**。预设卡片改成「名称 + 角色 + 正文预览（4 行截断）+
   笔形按钮」，正文在弹窗里改；世界书条目改成可折叠——收起时只有序号、标题、正文预览、
   关键词数、开关，点开才铺编辑区（一张展开卡约 90 ms，所以默认全收起）。
+- **世界书编辑条目展开独占整行**：仅 `EntryList` 开启 `ColumnGrid.ExpandEntryRows`，短行平分可用宽度，保留原顺序和多条展开状态；预设与内嵌只读列表保持原布局。
 - **列表分页**：预设一页 6 条、世界书一页 6 条。120 条的书写如果全铺，光是收起状态也要 1.1 秒。
 - **页码条不要「每页一个按钮」**：171 条 = 29 个按钮 = 380 ms。页数 > 6 时收成
-  「x / y」一个按钮，点开才用 MenuFlyout 生成页面列表。
+  「x / y」一个按钮，点开才填充固定六行的可滚动 `ListView`。世界书与预设共用正文滚动区外的底栏，
+  仅鼠标悬停在页码与箭头区域时滚轮翻页，弹出列表内滚轮只浏览页码。
 - **首帧只画框架**：预设的卡片列表改到 `Loaded` 之后才铺，先显示「正在准备提示词…」。
 - 计时办法：临时在构造函数与 `Loaded` 里打 `Stopwatch` 段（init / load / paint / toLoaded），
   定位到具体是哪一段慢，别凭感觉改。

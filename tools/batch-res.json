@@ -11,7 +11,6 @@
   "Res.Dir.Copy.Label": ["复制路径", "Copy path"],
   "Res.Dir.Copy.Tip": ["复制完整路径", "Copy the full path"],
   "Res.Dir.Open": ["打开目录", "Open folder"],
-  "Res.Dir.Presets.Folders": ["{0} 个目录", "{0} folders"],
 
   "Res.Tab.Characters": ["角色卡", "Characters"],
   "Res.Tab.WorldBooks": ["世界书", "World books"],
@@ -34,7 +33,7 @@
   "Res.Foot.Characters": ["按最近修改排序 · 直接读 characters 目录", "Sorted by last change · reads the characters folder directly"],
   "Res.Foot.WorldBooks": ["按最近修改排序 · 直接读 worlds 目录", "Sorted by last change · reads the worlds folder directly"],
   "Res.Foot.Chats": ["按角色分文件夹 · 直接读 chats 目录", "Grouped by character · reads the chats folder directly"],
-  "Res.Foot.Presets": ["按最近修改排序 · 直接读各家 Settings 目录", "Sorted by last change · reads each Settings folder directly"],
+  "Res.Foot.Presets": ["按最近修改排序 · 仅显示 OpenAI Settings 目录中的预设", "Sorted by last change · only presets in OpenAI Settings are shown"],
 
   "Res.Detail.Placeholder.Title": ["选择左侧的资源", "Pick a resource on the left"],
   "Res.Detail.Placeholder.Sub": ["文件名、体积与修改时间会显示在这里", "File name, size, and modification time appear here"],
@@ -111,7 +110,6 @@
   "Res.Row.EntryMeta": ["{0} 条条目 · {1} · {2}", "{0} entries · {1} · {2}"],
   "Res.Row.ChatMeta": ["{0} 条消息 · {1}", "{0} messages · {1}"],
   "Res.Row.Sessions": ["{0} 个会话", "{0} chats"],
-  "Res.Row.Presets": ["{0} 个预设", "{0} presets"],
 
   "Res.Summary.Characters": ["共 {0} 个 · {1}", "{0} · {1}"],
   "Res.Summary.WorldBooks": ["共 {0} 本 · {1}", "{0} · {1}"],

@@ -57,8 +57,18 @@ namespace AstraBrew_Launcher.Services
 
         private static readonly Regex VersionPattern = new(@"\d+\.\d+\.\d+", RegexOptions.Compiled);
 
-        private static readonly object CacheGate = new();
-        private static readonly Dictionary<RuntimeSource, (RuntimeEnvironment Value, DateTime At)> Cache = new();
+        private static readonly SingleFlight<string, RuntimeEnvironment> Builtin = new(CacheTtl);
+        private static readonly SingleFlight<string, RuntimeEnvironment> SystemTools = new(CacheTtl);
+        private static SingleFlight<string, RuntimeEnvironment> For(RuntimeSource source) =>
+            source == RuntimeSource.Builtin ? Builtin : SystemTools;
+
+        internal static void Invalidate()
+        {
+            Builtin.Invalidate();
+            SystemTools.Invalidate();
+        }
+
+        internal static bool IsCurrent(RuntimeSource source, Task<RuntimeEnvironment> task) => For(source).IsCurrent(task);
 
         /// <summary>内置环境可能落的两个根：现役是 <c>bin</c>，历史版本用过 <c>lib</c>，两个都认。</summary>
         private static string[] BuiltinRoots => new[]
@@ -142,32 +152,23 @@ namespace AstraBrew_Launcher.Services
         /// <summary>探测指定来源的一套环境。永不抛异常，失败按「全未安装」返回。</summary>
         public static Task<RuntimeEnvironment> ProbeAsync(RuntimeSource source, bool force = false)
         {
-            if (!force && TryGetCached(source, out RuntimeEnvironment cached))
+            var probe = For(source).GetAsync(AppPaths.RoamingRoot, force, async () =>
             {
-                return Task.FromResult(cached);
-            }
-
-            return Task.Run(async () =>
-            {
-                RuntimeEnvironment value;
+                using var trace = new PerformanceTrace($"probe.{source}");
                 try
                 {
-                    value = source == RuntimeSource.Builtin
+                    return source == RuntimeSource.Builtin
                         ? await ProbeBuiltinAsync().ConfigureAwait(false)
                         : await ProbeSystemAsync().ConfigureAwait(false);
                 }
-                catch
+                catch (Exception ex)
                 {
-                    value = RuntimeEnvironment.Empty;
+                    RuntimeLog.Warn($"probe failed {ex.GetType().Name}");
+                    return RuntimeEnvironment.Empty;
                 }
-
-                lock (CacheGate)
-                {
-                    Cache[source] = (value, DateTime.UtcNow);
-                }
-
-                return value;
-            });
+            }, out bool reused, value => !ReferenceEquals(value, RuntimeEnvironment.Empty));
+            RuntimeLog.Info($"perf probe.request source={source} reused={reused}");
+            return probe;
         }
 
         /// <summary>Node.js 主版本是否低于酒馆要求。</summary>
@@ -183,21 +184,6 @@ namespace AstraBrew_Launcher.Services
             string major = dot > 0 ? digits[..dot] : digits;
 
             return int.TryParse(major, out int value) && value < MinimumNodeMajor;
-        }
-
-        private static bool TryGetCached(RuntimeSource source, out RuntimeEnvironment value)
-        {
-            lock (CacheGate)
-            {
-                if (Cache.TryGetValue(source, out var entry) && DateTime.UtcNow - entry.At < CacheTtl)
-                {
-                    value = entry.Value;
-                    return true;
-                }
-            }
-
-            value = RuntimeEnvironment.Empty;
-            return false;
         }
 
         // ==================== 内置环境 ====================

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Diagnostics;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using Microsoft.Windows.ApplicationModel.Resources;
@@ -35,6 +36,7 @@ namespace AstraBrew_Launcher.Services
         /// 不用重启进程、不用重建窗口，界面自己重刷就能实时换过来。
         /// </summary>
         private static ResourceContext? _context;
+        private static readonly Dictionary<string, string> DisplayStrings = new(StringComparer.Ordinal);
 
         /// <summary>当前实际生效的语言标签（zh-CN / en-US）。</summary>
         public static string CurrentTag { get; private set; } = LanguageResolver.Chinese;
@@ -91,6 +93,7 @@ namespace AstraBrew_Launcher.Services
                     // 这就是「实时切换」的全部秘密：改限定符，下一次取值就是新语言。
                     _context.QualifierValues["Language"] = tag;
                     CurrentTag = tag;
+                    DisplayStrings.Clear();
 
                     // 日期、数字、货币格式跟着界面语言走：英文界面里不该出现「2026/9/14」。
                     var culture = new CultureInfo(tag);
@@ -163,48 +166,32 @@ namespace AstraBrew_Launcher.Services
             }
         }
 
-        /// <summary>查一条资源；找不到返回 null。加锁：AppNotify 会从后台续体调用。</summary>
         private static string? Lookup(string key)
         {
-            if (key.Length == 0)
-            {
-                return null;
-            }
-
+            if (key.Length == 0) return null;
             lock (Gate)
             {
-                if (_map is null)
-                {
-                    return null;
-                }
-
-                // MRT 在编 PRI 时把 key 里的点当作层级分隔（dump 出来是 Shell/Nav/About），
-                // 所以点写法与斜杠写法都要试一遍，别猜哪个能命中。
-                string slash = key.Replace('.', '/');
-
-                foreach (string candidate in new[] { MapPrefix + key, MapPrefix + slash, key, slash })
-                {
-                    try
-                    {
-                        // 用 GetValue + 捕获：键不存在时 MRT 抛 COMException，
-                        // 这里的 try/catch 就是「找不到」的判定，别指望返回 null。
-                        // 带上下文的那次调用才认 QualifierValues 里的语言。
-                        ResourceCandidate hit = _context is null
-                            ? _map.GetValue(candidate)
-                            : _map.GetValue(candidate, _context);
-                        string value = hit.ValueAsString;
-                        if (value.Length > 0)
-                        {
-                            return value;
-                        }
-                    }
-                    catch (Exception)
-                    {
-                        // 单条查询失败不该中断整个界面：换下一个候选
-                    }
-                }
+                if (DisplayStrings.TryGetValue(key, out string? cached)) return cached;
+                string? value = ReadResource(key);
+                // 只缓存已命中的资源模板，不保留格式化参数或用户输入。
+                if (value != null) DisplayStrings[key] = value;
+                return value;
             }
+        }
 
+        private static string? ReadResource(string key)
+        {
+            if (_map == null) return null;
+            string slash = key.Replace('.', '/');
+            foreach (string candidate in new[] { MapPrefix + slash, MapPrefix + key, slash, key })
+            {
+                try
+                {
+                    var hit = _context == null ? _map.GetValue(candidate) : _map.GetValue(candidate, _context);
+                    if (hit.ValueAsString is { Length: > 0 } value) return value;
+                }
+                catch (Exception) { /* 不同的 PRI 布局：继续尝试下一种键名。 */ }
+            }
             return null;
         }
 

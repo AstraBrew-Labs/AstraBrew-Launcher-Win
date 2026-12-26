@@ -157,7 +157,15 @@
                             Margin="0,0,0,12"
                             Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
-                        <Grid Grid.Row="1">
+                        <Grid Grid.Row="1" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="BlockingHint" Grid.Column="1" VerticalAlignment="Center"
+                                       TextWrapping="Wrap" FontSize="11.5" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <Button
                                 x:Name="SkipButton"
                                 HorizontalAlignment="Left"
@@ -165,7 +173,7 @@
                                 controls:Loc.Content="Setup.Action.Skip"
                                 Style="{StaticResource GhostButtonStyle}" />
 
-                            <StackPanel
+                            <StackPanel Grid.Column="2"
                                 HorizontalAlignment="Right"
                                 Orientation="Horizontal"
                                 Spacing="8">

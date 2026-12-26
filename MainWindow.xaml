@@ -195,13 +195,11 @@
                         </NavigationViewItem>
                     </NavigationView.FooterMenuItems>
 
-                    <Frame x:Name="ContentFrame" />
+                    <Frame x:Name="ContentFrame" IsNavigationStackEnabled="False" />
                 </NavigationView>
 
                 <!--  首次启动引导：覆盖内容区（含导航栏），标题栏保持可用  -->
-                <views:OnboardingView
-                    x:Name="Onboarding"
-                    Visibility="Collapsed" />
+                <Grid x:Name="OnboardingHost" Visibility="Collapsed" />
 
                 <!--
                     启动加载遮罩：从首帧到首屏数据就绪之间盖住整块内容区（含导航栏）。

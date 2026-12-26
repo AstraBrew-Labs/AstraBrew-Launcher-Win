@@ -80,8 +80,7 @@ namespace AstraBrew_Launcher.Views.Controls
     }
 
     /// <summary>
-    /// 等宽多列面板，列数由外部按窗口宽度写入。每行高度取本行最高的一张卡，
-    /// 这样同排卡片底边始终对齐。
+    /// 等宽多列面板。普通卡片同行等高，世界书编辑器可让展开项独占一行。
     /// </summary>
     public sealed class ColumnGrid : Panel
     {
@@ -106,53 +105,59 @@ namespace AstraBrew_Launcher.Views.Controls
 
         public double RowSpacing { get; set; }
 
-        protected override Size MeasureOverride(Size availableSize)
+        /// <summary>仅世界书编辑列表启用；预设和内嵌世界书仍用固定列宽。</summary>
+        public bool ExpandEntryRows { get; set; }
+
+        // 两个布局阶段必须使用相同的分行规则，否则关键词换行后的编辑区会被裁切。
+        private (int End, double Width) RowAt(int start, double width)
         {
             int columns = Math.Max(1, Columns);
-            double cell = CellWidth(availableSize.Width, columns);
-
-            double y = 0;
-            double rowHeight = 0;
-            double widest = 0;
-            int index = 0;
-
-            foreach (UIElement child in Children)
+            int end = Math.Min(start + columns, Children.Count);
+            if (ExpandEntryRows)
             {
-                child.Measure(new Size(cell, double.PositiveInfinity));
-                rowHeight = Math.Max(rowHeight, child.DesiredSize.Height);
-                widest = Math.Max(widest, child.DesiredSize.Width);
-
-                if (index % columns == columns - 1)
+                for (int i = start; i < end; i++)
                 {
-                    y += rowHeight + RowSpacing;
-                    rowHeight = 0;
+                    if (Children[i] is ContentPresenter { Content: EntryForm { IsExpanded: true } })
+                    {
+                        // 展开项前的短行平分可用宽度，不留空格，也不挪动条目顺序。
+                        end = i == start ? start + 1 : i;
+                        break;
+                    }
                 }
-
-                index++;
+                columns = end - start;
             }
+            return (end, CellWidth(width, columns));
+        }
 
-            if (index % columns != 0 || index == 0)
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            double height = 0;
+            double widest = 0;
+            for (int start = 0; start < Children.Count;)
             {
-                y += rowHeight;
-            }
-            else if (index > 0)
-            {
-                y -= RowSpacing;
+                var (end, cell) = RowAt(start, availableSize.Width);
+                double rowHeight = 0;
+                for (int i = start; i < end; i++)
+                {
+                    UIElement child = Children[i];
+                    child.Measure(new Size(cell, double.PositiveInfinity));
+                    rowHeight = Math.Max(rowHeight, child.DesiredSize.Height);
+                    widest = Math.Max(widest, child.DesiredSize.Width);
+                }
+                height += rowHeight + (start == 0 ? 0 : RowSpacing);
+                start = end;
             }
 
             double width = double.IsInfinity(availableSize.Width) ? widest : availableSize.Width;
-            return new Size(width, Math.Max(0, y));
+            return new Size(width, height);
         }
 
         protected override Size ArrangeOverride(Size finalSize)
         {
-            int columns = Math.Max(1, Columns);
-            double cell = CellWidth(finalSize.Width, columns);
-
             double y = 0;
-            for (int start = 0; start < Children.Count; start += columns)
+            for (int start = 0; start < Children.Count;)
             {
-                int end = Math.Min(start + columns, Children.Count);
+                var (end, cell) = RowAt(start, finalSize.Width);
                 double rowHeight = 0;
                 for (int i = start; i < end; i++)
                 {
@@ -166,6 +171,7 @@ namespace AstraBrew_Launcher.Views.Controls
                 }
 
                 y += rowHeight + RowSpacing;
+                start = end;
             }
 
             return finalSize;

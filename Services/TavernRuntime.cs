@@ -13,54 +13,6 @@ using Microsoft.UI.Dispatching;
 
 namespace AstraBrew_Launcher.Services
 {
-    /// <summary>酒馆子进程的运行状态。</summary>
-    public enum TavernRunState
-    {
-        NotStarted,
-        Starting,
-        Running,
-        Stopping,
-        Stopped,
-        Failed,
-    }
-
-    /// <summary>控制台一行日志的级别；决定等宽行里那个标签与颜色。</summary>
-    public enum TavernLogKind
-    {
-        System,
-        Info,
-        Success,
-        Warning,
-        Error,
-        Output,
-    }
-
-    /// <summary>
-    /// 控制台里的一行。
-    ///
-    /// <para>
-    /// 启动器自己写的日志**不存成品文字**，只存资源键与实参（<see cref="Key"/> / <see cref="Args"/>），
-    /// 显示时按当前界面语言现取。理由：日志是「记录」不是「快照」——同一份日志在切到英文后
-    /// 应该整屏跟着变，而不是上面几行中文、下面几行英文。
-    /// </para>
-    /// <para>
-    /// 酒馆进程自己的 stdout 没有键可存（那是 Node 打印的），走 <see cref="Text"/> 原样显示。
-    /// </para>
-    /// </summary>
-    public sealed record TavernLogEntry(DateTime Time, TavernLogKind Kind, string Text)
-    {
-        /// <summary>资源键；为空表示这行是外部输出，<see cref="Text"/> 就是最终文字。</summary>
-        public string? Key { get; init; }
-
-        /// <summary>与 <see cref="Key"/> 配套的占位符实参。</summary>
-        public object?[]? Args { get; init; }
-
-        /// <summary>界面上该显示的文字：有键就按当前语言取，没有就原样。</summary>
-        public string Display => Key is { Length: > 0 } key
-            ? Args is { Length: > 0 } args ? L.F(key, args) : L.Get(key)
-            : Text;
-    }
-
     /// <summary>运行时的对外快照，控制台与仪表盘读同一份。</summary>
     public sealed record TavernProcessState(
         TavernRunState State,
@@ -102,6 +54,8 @@ namespace AstraBrew_Launcher.Services
         public bool IsBusy => State is TavernRunState.Starting or TavernRunState.Stopping;
 
         public bool HasProcess => Pid is not null;
+
+        internal TavernPortState PortState => new(State, Port);
     }
 
     /// <summary>
@@ -123,7 +77,7 @@ namespace AstraBrew_Launcher.Services
     public static class TavernRuntime
     {
         /// <summary>日志上限：再多也不会有人往上翻，留着只是占内存。</summary>
-        private const int MaxLogLines = 2000;
+        internal const int MaxLogLines = 2000;
 
         /// <summary>启动后等端口就绪的上限；超了不判失败，只提醒去看输出。</summary>
         private static readonly TimeSpan ReadyTimeout = TimeSpan.FromSeconds(90);
@@ -159,6 +113,7 @@ namespace AstraBrew_Launcher.Services
 
         /// <summary>控制台存档是否已经载回内存：决定接管时还要不要从 PM2 兜底回放。</summary>
         private static bool _consoleHistoryLoaded;
+        private static int _logGeneration;
 
         /// <summary>
         /// 本次启动的输出里出现过 ESM 路径格式错误。
@@ -302,6 +257,8 @@ namespace AstraBrew_Launcher.Services
                 _queue ??= DispatcherQueue.GetForCurrentThread();
                 _stopRequested = false;
                 _esmSchemeSeen = false;
+                _startTicks = Stopwatch.GetTimestamp();
+                _stage = "Dashboard.Phase.Runtime";
                 _state = _state with
                 {
                     State = TavernRunState.Starting,
@@ -324,6 +281,19 @@ namespace AstraBrew_Launcher.Services
             {
                 Fail("Run.Log.Unexpected", ex.Message);
             }
+        }
+
+        private static long _startTicks;
+        private static volatile string _stage = "Dashboard.Phase.Runtime";
+        internal static int WaitSeconds => (int)Stopwatch.GetElapsedTime(_startTicks).TotalSeconds;
+        internal static string ProgressText => WaitSeconds < 3 ? L.Get(_stage) :
+            L.F("Dashboard.Phase.Elapsed", L.Get(_stage), WaitSeconds);
+
+        private static void Stage(string key)
+        {
+            _stage = key;
+            RuntimeLog.Info($"perf start.{key} ms={Stopwatch.GetElapsedTime(_startTicks).TotalMilliseconds:F0}");
+            Raise();
         }
 
         private static async Task StartCoreAsync()
@@ -385,6 +355,7 @@ namespace AstraBrew_Launcher.Services
                     git);
             }
 
+            Stage("Dashboard.Phase.Instance");
             // ---------- 3. 实例与依赖 ----------
             if (!Directory.Exists(instance.Path))
             {
@@ -486,6 +457,7 @@ namespace AstraBrew_Launcher.Services
                 AddLogKey(TavernLogKind.Warning, "Run.Log.Pm2Unavailable");
             }
 
+            Stage("Dashboard.Phase.Port");
             // ---------- 5. 端口 ----------
             // 先自己动手：占用者是「我们内置的那份 node」时直接结束掉（多半是上次没退干净的残留），
             // 用户不必为这种小事去改配置。别的程序一律不动——端口冲突不该以关掉别人的程序收场。
@@ -542,6 +514,7 @@ namespace AstraBrew_Launcher.Services
                 arguments.Add("false");
             }
 
+            Stage("Dashboard.Phase.Process");
             string? proxy = ResolveProxy();
             if (proxy is not null)
             {
@@ -635,6 +608,7 @@ namespace AstraBrew_Launcher.Services
                     Raise();
                     AddLogKey(TavernLogKind.Info, "Run.Log.Pm2Started", pm2Name, app?.Pid ?? 0, port);
 
+                    Stage("Dashboard.Phase.Waiting");
                     await WaitReadyPm2Async(pm2Name, port, clock, pm2Watch.Token).ConfigureAwait(false);
                     return;
                 }
@@ -741,6 +715,7 @@ namespace AstraBrew_Launcher.Services
             Raise();
             AddLogKey(TavernLogKind.Info, "Run.Log.Started", process.Id, port);
 
+            Stage("Dashboard.Phase.Waiting");
             await WaitReadyAsync(process, port, clock, watch.Token).ConfigureAwait(false);
         }
 
@@ -1062,30 +1037,21 @@ namespace AstraBrew_Launcher.Services
         /// 控制台显示的就是上一轮保存下来的那些行，格式、顺序、内容都和关掉时一样；
         /// 这也顺带解决了「接管时从 PM2 重放、结构全变了」的问题。
         /// </summary>
-        public static void RestoreConsoleHistory()
+        internal static async Task RestoreConsoleHistoryAsync()
         {
-            if (_consoleHistoryLoaded)
+            if (_consoleHistoryLoaded) return;
+            int generation = _logGeneration;
+            var entries = await Task.Run(() =>
             {
-                return;
-            }
-
-            _consoleHistoryLoaded = true;
-
-            IReadOnlyList<TavernLogEntry> entries = ConsoleArchive.Load(MaxLogLines);
-
-            if (entries.Count == 0)
-            {
-                // 首次运行 / 存档被删：保留「可以回放兜底」这条路
-                _consoleHistoryLoaded = false;
-                return;
-            }
-
-            Post(() =>
-            {
-                _logs.Clear();
-                _logs.AddRange(entries);
-                Cleared?.Invoke(null, EventArgs.Empty);
+                using var trace = new PerformanceTrace("console.archive");
+                return ConsoleArchive.Load(MaxLogLines);
             });
+            // 初始有一条 Run.Log.Ready 占位；只允许存档替换它，不覆盖实时输出。
+            if (generation != _logGeneration || entries.Count == 0 || _logs is not [{ Key: "Run.Log.Ready" }]) return;
+            _consoleHistoryLoaded = true;
+            _logs.Clear();
+            _logs.AddRange(entries);
+            Cleared?.Invoke(null, EventArgs.Empty);
         }
 
         private static void StopTail()
@@ -1255,6 +1221,7 @@ namespace AstraBrew_Launcher.Services
 
             Raise();
             AddLogKey(TavernLogKind.Success, "Run.Log.Up", elapsed.TotalSeconds.ToString("0.0"), port);
+            RuntimeLog.Info($"perf start.ready ms={Stopwatch.GetElapsedTime(_startTicks).TotalMilliseconds:F0}");
             AppNotify.Success(
                 L.Get("Run.Up.Title"),
                 L.F("Run.Up.Body", _state.VersionLabel, port));
@@ -2063,7 +2030,9 @@ namespace AstraBrew_Launcher.Services
         /// <summary>清空本次会话日志（不动进程）。</summary>
         public static void ClearLogs()
         {
+            ++_logGeneration;
             _logs.Clear();
+            Cleared?.Invoke(null, EventArgs.Empty);
             Raise();
             AddLogKey(TavernLogKind.System, "Run.Log.Cleared");
         }
@@ -2079,6 +2048,7 @@ namespace AstraBrew_Launcher.Services
             // 表现成「点了重启，停在已停止，什么也没发生」。
             Post(() =>
             {
+                ++_logGeneration;
                 _logs.Clear();
                 _logs.Add(new TavernLogEntry(DateTime.Now, TavernLogKind.System, string.Empty)
                 {

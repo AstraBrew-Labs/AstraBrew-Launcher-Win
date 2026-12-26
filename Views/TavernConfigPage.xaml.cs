@@ -54,6 +54,8 @@ namespace AstraBrew_Launcher.Views
 
         /// <summary>端口检测的取消源：连续改数字时只认最后一次。</summary>
         private CancellationTokenSource? _portCheckCts;
+        private TavernPortState _observedPortState;
+        private int _savedPort = (int)DefaultPort;
 
         /// <summary>端口可用的提示色（跟仪表盘的状态绿一致，深浅主题下都够看）。</summary>
         private static readonly Brush PortFreeBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x16, 0xA3, 0x4A));
@@ -99,6 +101,7 @@ namespace AstraBrew_Launcher.Views
 
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
+            TavernRuntime.Changed += Runtime_Changed;
             TavernSettings.Changed += Shared_Changed;
             TavernSettings.WhitelistChanged += Shared_WhitelistChanged;
 
@@ -120,11 +123,12 @@ namespace AstraBrew_Launcher.Views
             LoadFromConfig();
             MarkClean();
 
-            // 打开这一页最想确认的就是「端口能不能用」，进来就测
+            // 先看运行状态，不能把酒馆自己的监听端口当作冲突。
             SchedulePortCheck(immediate: true);
 
             // 启动前因端口被占被送到这里：把那一行标出来，用户不用自己找
-            if (PortAttention.TryConsume(out int attentionPort))
+            if (PortAttention.TryConsume(out int attentionPort) && !_observedPortState.Locked
+                && attentionPort == SimplePortBox.Value)
             {
                 HighlightPort(attentionPort);
             }
@@ -144,11 +148,8 @@ namespace AstraBrew_Launcher.Views
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
-            // 检测还没回来就离开：取消它，并把输入框恢复成可编辑
-            // （禁用状态是检测加上去的，取消了就没人负责撤销，页面复用时会是灰的）
-            _portCheckCts?.Cancel();
-            _portCheckCts = null;
-            SetPortEditing(true);
+            TavernRuntime.Changed -= Runtime_Changed;
+            CancelPortCheck();
 
             TavernSettings.Changed -= Shared_Changed;
             TavernSettings.WhitelistChanged -= Shared_WhitelistChanged;
@@ -170,6 +171,7 @@ namespace AstraBrew_Launcher.Views
             SyncWhitelistMeta();
             SyncWhitelistUi();
             RefreshSaveState();
+            SchedulePortCheck(immediate: true);
         }
 
         // ==================== 版本切换 ====================
@@ -248,10 +250,27 @@ namespace AstraBrew_Launcher.Views
 
         // ==================== 端口 ====================
 
+        private void Runtime_Changed(object? sender, EventArgs e)
+        {
+            var state = TavernRuntime.State.PortState;
+            if (state == _observedPortState) return;
+
+            // 认领后台酒馆时，输入框里可能还留有尚未落盘的改动。
+            if (state.Locked && !_observedPortState.Locked) SyncPorts(_savedPort);
+            SchedulePortCheck(immediate: true);
+        }
+
         private void Port_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
         {
             if (_syncing)
             {
+                return;
+            }
+
+            // 禁用控件导致的失焦也可能提交输入中的数字。
+            if (TavernRuntime.State.PortState.Locked)
+            {
+                SyncPorts(_savedPort);
                 return;
             }
 
@@ -286,8 +305,17 @@ namespace AstraBrew_Launcher.Views
         {
             Hidden,
             Checking,
+            Active,
+            Locked,
             Free,
             Busy,
+        }
+
+        private void CancelPortCheck()
+        {
+            var previous = _portCheckCts;
+            _portCheckCts = null;
+            previous?.Cancel();
         }
 
         /// <summary>
@@ -296,15 +324,25 @@ namespace AstraBrew_Launcher.Views
         /// </summary>
         private void SchedulePortCheck(bool immediate = false)
         {
-            if (_loading)
-            {
-                return;
-            }
+            if (_loading || !IsLoaded) return;
+
+            CancelPortCheck();
+            var state = TavernRuntime.State.PortState;
+            _observedPortState = state;
+            SetPortEditing(!state.Locked);
+            if (state.Locked) ClearPortHighlight();
 
             double raw = SimplePortBox.Value;
             int port = double.IsNaN(raw) ? (int)DefaultPort : (int)raw;
 
-            _ = CheckPortAsync(port, immediate);
+            if (!state.ShouldProbe(port))
+            {
+                SetPortStatus(state.State == TavernRunState.Running ? PortStatus.Active : PortStatus.Locked, port, null);
+                return;
+            }
+
+            SetPortStatus(PortStatus.Hidden, port, null);
+            if (port is >= 1024 and <= 65535) _ = CheckPortAsync(port, immediate);
         }
 
         /// <summary>
@@ -314,19 +352,8 @@ namespace AstraBrew_Launcher.Views
         /// </summary>
         private async Task CheckPortAsync(int port, bool immediate)
         {
-            _portCheckCts?.Cancel();
-
-            var cts = new CancellationTokenSource();
+            using var cts = new CancellationTokenSource();
             _portCheckCts = cts;
-
-            // 范围问题由「范围错误」那行提示，这里不叠第二句
-            if (port is < 1024 or > 65535)
-            {
-                SetPortStatus(PortStatus.Hidden, port, null);
-                SetPortEditing(true);
-                cts.Dispose();
-                return;
-            }
 
             try
             {
@@ -342,6 +369,7 @@ namespace AstraBrew_Launcher.Views
                 // 让 UI 把禁用态与「正在检测」画出来，再去做实际探测
                 await Task.Yield();
 
+                if (!TavernRuntime.State.PortState.ShouldProbe(port)) return;
                 bool free = await Task.Run(() => PortProbe.IsFree(port), cts.Token);
                 cts.Token.ThrowIfCancellationRequested();
 
@@ -355,7 +383,8 @@ namespace AstraBrew_Launcher.Views
                 }
 
                 cts.Token.ThrowIfCancellationRequested();
-                SetPortStatus(free ? PortStatus.Free : PortStatus.Busy, port, ownerName);
+                if (TavernRuntime.State.PortState.ShouldProbe(port))
+                    SetPortStatus(free ? PortStatus.Free : PortStatus.Busy, port, ownerName);
             }
             catch (OperationCanceledException)
             {
@@ -364,17 +393,11 @@ namespace AstraBrew_Launcher.Views
             }
             finally
             {
-                if (!cts.IsCancellationRequested)
-                {
-                    SetPortEditing(true);
-                }
-
                 if (ReferenceEquals(_portCheckCts, cts))
                 {
                     _portCheckCts = null;
+                    SetPortEditing(!TavernRuntime.State.PortState.Locked);
                 }
-
-                cts.Dispose();
             }
         }
 
@@ -383,7 +406,11 @@ namespace AstraBrew_Launcher.Views
             (string text, Brush? brush) = status switch
             {
                 PortStatus.Checking => (L.Get("Cfg.Port.Checking"), PortCheckingBrush),
+                PortStatus.Active => (L.F("Cfg.Port.Active", port), PortFreeBrush),
+                PortStatus.Locked => (L.Get("Cfg.Port.Locked"), PortCheckingBrush),
+                PortStatus.Free when _observedPortState.Locked => (L.F("Cfg.Port.Active", _observedPortState.Port), PortFreeBrush),
                 PortStatus.Free => (L.F("Cfg.Port.Free", port), PortFreeBrush),
+                PortStatus.Busy when _observedPortState.Locked => (L.F("Cfg.Port.BusyLocked", port), PortBusyBrush),
                 PortStatus.Busy => (
                     ownerName is { Length: > 0 }
                         ? L.F("Cfg.Port.BusyOwner", port, ownerName)
@@ -771,7 +798,8 @@ namespace AstraBrew_Launcher.Views
             {
                 string text = GlobalTavernConfig.ReadGlobal();
 
-                text = YamlConfig.SetScalar(text, "port", port.ToString());
+                bool savePort = !TavernRuntime.State.PortState.Locked;
+                if (savePort) text = YamlConfig.SetScalar(text, "port", port.ToString());
                 text = YamlConfig.SetScalar(text, "listen", lan ? "true" : "false");
                 text = YamlConfig.SetScalar(
                     text,
@@ -789,6 +817,7 @@ namespace AstraBrew_Launcher.Views
                 text = SaveExtraFields(text);
 
                 GlobalTavernConfig.SaveGlobal(text);
+                if (savePort) _savedPort = port;
                 MarkClean();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -845,6 +874,7 @@ namespace AstraBrew_Launcher.Views
                     : 0;
 
                 // SyncPorts 自己会处理 _syncing，先单独调
+                _savedPort = port;
                 SyncPorts(port);
 
                 _syncing = true;
@@ -1188,7 +1218,7 @@ namespace AstraBrew_Launcher.Views
 
                 if (result.Success)
                 {
-                    ApplyFetchedDefaults();
+                    ReloadSavedConfig();
 
                     Notify(
                         L.Get("Cfg.Notify.ResetOkLabel"),
@@ -1208,6 +1238,7 @@ namespace AstraBrew_Launcher.Views
             finally
             {
                 _resetting = false;
+                if (_dirty && IsLoaded) _saveTimer.Start();
                 ResetBtn.IsEnabled = true;
                 StateText.Text = L.Get(_dirty ? "Cfg.State.Dirty" : "Cfg.State.Synced");
             }
@@ -1307,7 +1338,7 @@ namespace AstraBrew_Launcher.Views
                 if (result.Success)
                 {
                     RefreshConfigMask();
-                    ApplyFetchedDefaults();
+                    ReloadSavedConfig();
                     MaskStatusText.Text = string.Empty;
 
                     Notify(
@@ -1333,11 +1364,13 @@ namespace AstraBrew_Launcher.Views
             }
         }
 
-        /// <summary>文件刚被写好（首次获取 / 恢复默认）：按文件内容重画表单。</summary>
-        private void ApplyFetchedDefaults()
+        /// <summary>文件刚被写好（首次获取 / 恢复默认 / 导入）：按文件内容重画表单。</summary>
+        private void ReloadSavedConfig()
         {
             LoadFromConfig();
             MarkClean();
+            ClearPortHighlight();
+            SchedulePortCheck(immediate: true);
         }
 
         /// <summary>
@@ -1386,6 +1419,7 @@ namespace AstraBrew_Launcher.Views
                 CloseButtonText = L.Get("Common.Action.Cancel.Content"),
                 DefaultButton = ContentDialogButton.Close,
             };
+            dialog.Resources["ControlCornerRadius"] = new CornerRadius(8);
 
             ContentDialogResult choice = await dialog.ShowAsync();
             string fileName = Path.GetFileName(picked);
@@ -1397,8 +1431,7 @@ namespace AstraBrew_Launcher.Views
                 if (choice == ContentDialogResult.Primary)
                 {
                     GlobalTavernConfig.OverwriteGlobal(imported);
-                    LoadFromConfig();
-                    MarkClean();
+                    ReloadSavedConfig();
                     Notify(
                         L.Get("Cfg.Notify.Imported.Title"),
                         L.F("Cfg.Notify.Imported.Body", fileName, GlobalTavernConfig.ActivePath),
@@ -1407,8 +1440,7 @@ namespace AstraBrew_Launcher.Views
                 else if (choice == ContentDialogResult.Secondary)
                 {
                     YamlMergeResult merged = GlobalTavernConfig.MergeIntoGlobal(imported);
-                    LoadFromConfig();
-                    MarkClean();
+                    ReloadSavedConfig();
 
                     Notify(
                         L.Get("Cfg.Notify.Merged.Title"),
@@ -1421,6 +1453,10 @@ namespace AstraBrew_Launcher.Views
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
                 Notify(L.Get("Cfg.Notify.ImportFail"), ex.Message, NotifySeverity.Error);
+            }
+            finally
+            {
+                if (_dirty && IsLoaded) _saveTimer.Start();
             }
         }
 

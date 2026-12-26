@@ -166,6 +166,12 @@ namespace AstraBrew_Launcher.Services
     /// </summary>
     public static class LauncherSettings
     {
+        // 单项通知只携带 setter 名，不携带用户输入；批量回填和重置仍发 EventArgs.Empty。
+        internal sealed class Change(string setter) : EventArgs
+        {
+            internal string Setter { get; } = setter;
+        }
+
         /// <summary>任一偏好发生变化。</summary>
         public static event EventHandler? Changed;
 
@@ -770,7 +776,7 @@ namespace AstraBrew_Launcher.Services
 
             if (_batchDepth == 0)
             {
-                Changed?.Invoke(null, EventArgs.Empty);
+                Changed?.Invoke(null, new Change(member));
             }
 
             // 记「谁在什么时候改了什么」。载入配置与恢复默认时 _suspendActivity 为真：

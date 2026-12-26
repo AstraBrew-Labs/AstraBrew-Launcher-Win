@@ -206,6 +206,7 @@ namespace AstraBrew_Launcher.Views
             // 按钮内容换成了 StackPanel，读屏与自动化拿不到文字：显式同步一份名字
             AutomationProperties.SetName(NextButton, FooterText.Text);
 
+            BlockingHint.Text = repair || panel.CanContinue || panel.IsBusy ? string.Empty : panel.BlockingReason ?? string.Empty;
             NextButton.IsEnabled = repair || (panel.CanContinue && !panel.IsBusy);
 
             ToolTipService.SetToolTip(

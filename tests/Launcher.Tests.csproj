@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Services/PageWheel.cs" />
+    <Compile Include="../Services/SingleFlight.cs" />
+    <Compile Include="../Services/TavernActionState.cs" />
+    <Compile Include="../Services/TavernPortState.cs" />
+    <Compile Include="../Services/YamlConfig.cs" />
+    <Compile Include="../Services/SettingsSearch.cs" />
+    <Compile Include="../Services/LibraryCache.cs" />
+    <Compile Include="../Services/LibraryWatcher.cs" />
+    <Compile Include="../Services/LibraryFiles.cs" />
+    <Compile Include="../Services/ProjectedList.cs" />
+    <Compile Include="../Services/ConsoleBuffer.cs" />
+    <Compile Include="../Services/ConsoleArchive.cs" />
+    <Compile Include="../Services/TavernLogEntry.cs" />
+  </ItemGroup>
+  <!-- 跨语言设置搜索：MRT 在部分无包环境会忽略单独的 Language 限定符。 -->
+  <ItemGroup>
+    <EmbeddedResource Include="../Strings/zh-CN/Resources.resw" LogicalName="SettingsSearch.zh-CN.xml" WithCulture="false" />
+    <EmbeddedResource Include="../Strings/en-US/Resources.resw" LogicalName="SettingsSearch.en-US.xml" WithCulture="false" />
+  </ItemGroup>
+</Project>

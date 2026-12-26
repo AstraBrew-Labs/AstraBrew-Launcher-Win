@@ -119,7 +119,7 @@
     这里整体排除，两个项目各编各的。
   -->
   <ItemGroup>
-    <Compile Remove="installer\**" />
+    <Compile Remove="installer\**;tests\**" />
     <EmbeddedResource Remove="installer\**" />
     <None Remove="installer\**" />
     <Page Remove="installer\**" />
@@ -159,4 +159,9 @@
   <PropertyGroup Condition="'$(Configuration)' == 'Debug' Or '$(Configuration)' == 'Alpha' Or '$(Configuration)' == 'Beta'">
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
   </PropertyGroup>
+  <!-- 跨语言设置搜索：MRT 在部分无包环境会忽略单独的 Language 限定符。 -->
+  <ItemGroup>
+    <EmbeddedResource Include="Strings/zh-CN/Resources.resw" LogicalName="SettingsSearch.zh-CN.xml" WithCulture="false" />
+    <EmbeddedResource Include="Strings/en-US/Resources.resw" LogicalName="SettingsSearch.en-US.xml" WithCulture="false" />
+  </ItemGroup>
 </Project>

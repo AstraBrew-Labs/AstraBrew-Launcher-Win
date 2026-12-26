@@ -2973,9 +2973,6 @@ It goes to the recycle bin, but the extension's own settings are not kept.</valu
   <data name="Res.Dir.Open" xml:space="preserve">
     <value>Open folder</value>
   </data>
-  <data name="Res.Dir.Presets.Folders" xml:space="preserve">
-    <value>{0} folders</value>
-  </data>
   <data name="Res.Tab.Characters" xml:space="preserve">
     <value>Characters</value>
   </data>
@@ -3037,7 +3034,7 @@ It goes to the recycle bin, but the extension's own settings are not kept.</valu
     <value>Grouped by character · reads the chats folder directly</value>
   </data>
   <data name="Res.Foot.Presets" xml:space="preserve">
-    <value>Sorted by last change · reads each Settings folder directly</value>
+    <value>Sorted by last change · only presets in OpenAI Settings are shown</value>
   </data>
   <data name="Res.Detail.Placeholder.Title" xml:space="preserve">
     <value>Pick a resource on the left</value>
@@ -3248,9 +3245,6 @@ It goes to the recycle bin, but the extension's own settings are not kept.</valu
   </data>
   <data name="Res.Row.Sessions" xml:space="preserve">
     <value>{0} chats</value>
-  </data>
-  <data name="Res.Row.Presets" xml:space="preserve">
-    <value>{0} presets</value>
   </data>
   <data name="Res.Summary.Characters" xml:space="preserve">
     <value>{0} · {1}</value>
@@ -4479,6 +4473,15 @@ Merge: keep the current config and only add the keys it is missing.</value>
   </data>
   <data name="Wb.Page.EntriesAll" xml:space="preserve">
     <value>{0} entries in total</value>
+  </data>
+  <data name="Wb.Page.Previous" xml:space="preserve">
+    <value>Previous page</value>
+  </data>
+  <data name="Wb.Page.Next" xml:space="preserve">
+    <value>Next page</value>
+  </data>
+  <data name="Wb.Page.PickTip" xml:space="preserve">
+    <value>Click to choose a page or use the mouse wheel to turn pages</value>
   </data>
   <data name="Wb.Page.Item" xml:space="preserve">
     <value>Page {0}</value>
@@ -6997,8 +7000,20 @@ Merge: keep the current config and only add the keys it is missing.</value>
   <data name="Cfg.Port.Checking" xml:space="preserve">
     <value>Checking port…</value>
   </data>
+  <data name="Cfg.Port.Active" xml:space="preserve">
+    <value>Tavern is using port {0}. Stop it to edit.</value>
+  </data>
+  <data name="Cfg.Port.Locked" xml:space="preserve">
+    <value>Stop the tavern to edit the port.</value>
+  </data>
+  <data name="Cfg.Port.ChangeBlocked" xml:space="preserve">
+    <value>This configuration changes the port. Stop the tavern first.</value>
+  </data>
   <data name="Cfg.Port.Free" xml:space="preserve">
     <value>Port {0} is available</value>
+  </data>
+  <data name="Cfg.Port.BusyLocked" xml:space="preserve">
+    <value>Port {0} is busy. Stop the tavern to edit.</value>
   </data>
   <data name="Cfg.Port.Busy" xml:space="preserve">
     <value>Port {0} is already in use, pick another</value>
@@ -7584,5 +7599,83 @@ Cards, configs, instances and the built-in runtime all load from the new locatio
   </data>
   <data name="Admin.ToolTip" xml:space="preserve">
     <value>The launcher is running as administrator; the tavern will start with administrator rights too</value>
+  </data>
+  <data name="Dashboard.Stats.Loading.Text" xml:space="preserve">
+    <value>Updating statistics…</value>
+  </data>
+  <data name="Dashboard.Stats.Failed.Text" xml:space="preserve">
+    <value>Could not load statistics. Refresh to retry.</value>
+  </data>
+  <data name="Dashboard.Action.NeedDeps" xml:space="preserve">
+    <value>Repair dependencies first</value>
+  </data>
+  <data name="Dashboard.Action.RetryStart" xml:space="preserve">
+    <value>Retry start</value>
+  </data>
+  <data name="Dashboard.Help.Runtime" xml:space="preserve">
+    <value>Set up runtime</value>
+  </data>
+  <data name="Dashboard.Help.Install" xml:space="preserve">
+    <value>Install SillyTavern</value>
+  </data>
+  <data name="Dashboard.Help.Repair" xml:space="preserve">
+    <value>Repair dependencies</value>
+  </data>
+  <data name="Dashboard.Help.Console" xml:space="preserve">
+    <value>View console</value>
+  </data>
+  <data name="Dashboard.Phase.Runtime" xml:space="preserve">
+    <value>Checking runtime</value>
+  </data>
+  <data name="Dashboard.Phase.Instance" xml:space="preserve">
+    <value>Checking instance and configuration</value>
+  </data>
+  <data name="Dashboard.Phase.Port" xml:space="preserve">
+    <value>Checking port</value>
+  </data>
+  <data name="Dashboard.Phase.Process" xml:space="preserve">
+    <value>Starting process</value>
+  </data>
+  <data name="Dashboard.Phase.Waiting" xml:space="preserve">
+    <value>Waiting for service</value>
+  </data>
+  <data name="Dashboard.Phase.Elapsed" xml:space="preserve">
+    <value>{0} · {1} s elapsed</value>
+  </data>
+  <data name="Console.Log.Unread.Text" xml:space="preserve">
+    <value>Paused · {0} new lines</value>
+  </data>
+  <data name="Resources.Import.Progress.Text" xml:space="preserve">
+    <value>Processed {0}/{1}</value>
+  </data>
+  <data name="Resources.Import.Empty.Text" xml:space="preserve">
+    <value>Import files</value>
+  </data>
+  <data name="Settings.Save.Failed" xml:space="preserve">
+    <value>Save failed</value>
+  </data>
+  <data name="Settings.Save.Retry" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="Settings.Search.Hint" xml:space="preserve">
+    <value>Search settings and descriptions</value>
+  </data>
+  <data name="Settings.Search.Hidden" xml:space="preserve">
+    <value>This setting is unavailable in the current mode or environment.</value>
+  </data>
+  <data name="Settings.Search.Empty" xml:space="preserve">
+    <value>No matching settings</value>
+  </data>
+  <data name="Settings.Search.Advanced" xml:space="preserve">
+    <value>Switch to Advanced to access this setting.</value>
+  </data>
+  <data name="Dashboard.Probe.RetryTitle" xml:space="preserve">
+    <value>Runtime not verified</value>
+  </data>
+  <data name="Dashboard.Probe.RetryBody" xml:space="preserve">
+    <value>The check failed or the runtime changed. Try starting again.</value>
+  </data>
+  <data name="Settings.Font.Item.System" xml:space="preserve">
+    <value>System default</value>
   </data>
 </root>

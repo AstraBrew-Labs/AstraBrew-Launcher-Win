@@ -37,9 +37,10 @@
         按钮统一圆角：管住所有没显式挂 Style 的 Button（含代码里 new Button 出来的）。
         显式挂样式的按钮不受隐式样式影响，需要在各自样式里自己设 8。
     -->
-    <Style TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+    <Style x:Key="StandardActionButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
         <Setter Property="CornerRadius" Value="8" />
     </Style>
+    <Style TargetType="Button" BasedOn="{StaticResource StandardActionButtonStyle}" />
 
     <!--  ==================== 文本 ====================  -->
 

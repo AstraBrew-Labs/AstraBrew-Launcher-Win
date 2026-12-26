@@ -94,6 +94,8 @@
                         Orientation="Horizontal"
                         Spacing="8"
                         VerticalAlignment="Bottom">
+                        <HyperlinkButton x:Name="RetrySave" Visibility="Collapsed" Click="RetrySave_Click"
+                                         controls:Loc.Content="Settings.Save.Retry" />
                         <Border x:Name="SavePill" Style="{StaticResource StatusPillStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <Ellipse
@@ -105,7 +107,7 @@
                                 <TextBlock
                                     x:Name="SaveStateText"
                                     Style="{StaticResource StatusPillTextStyle}"
-                                    controls:Loc.Text="Settings.Save.Saved" />
+                                    AutomationProperties.LiveSetting="Polite" />
                             </StackPanel>
                         </Border>
 
@@ -117,6 +119,14 @@
                         </Button>
                     </StackPanel>
                 </Grid>
+
+                <StackPanel Spacing="4">
+                    <AutoSuggestBox x:Name="SettingSearch" QueryIcon="Find"
+                        controls:Loc.Placeholder="Settings.Search.Hint" controls:Loc.Name="Settings.Search.Hint"
+                        TextChanged="SearchChanged" QuerySubmitted="SearchSubmitted" />
+                    <TextBlock x:Name="SearchHint" Visibility="Collapsed" TextWrapping="Wrap" FontSize="12"
+                               AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
 
                 <!--  ==================== 配置版本 ====================  -->
                 <Border
@@ -268,7 +278,7 @@
                                 Glyph="&#xE8D2;"
                                 TitleKey="Settings.Row.Font.Title"
                                 WrapAt="620">
-                                <!--  条目由 SettingsPage.BuildFontList 动态填充：首项是内置的「软件默认」，其余是本机已装字体  -->
+                                <!--  首屏只创建内置字体和当前选项，首次展开再追加系统默认和已安装字体  -->
                                 <ComboBox
                                     x:Name="FontCombo"
                                     Width="300"

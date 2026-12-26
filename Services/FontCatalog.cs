@@ -108,6 +108,7 @@ namespace AstraBrew_Launcher.Services
             "wingdings", "marlett", "lastresort", "bookshelf symbol", "ms reference specialty",
         };
 
+        private static readonly Lazy<HashSet<string>> Installed = new(() => new(Families, StringComparer.OrdinalIgnoreCase));
         private static readonly Lazy<string[]> LazyFamilies = new(Enumerate, isThreadSafe: true);
 
         /// <summary>内置字体是否随包就位（发布时漏了 Assets\Fonts 就会是 false）。</summary>
@@ -181,16 +182,7 @@ namespace AstraBrew_Launcher.Services
                 return false;
             }
 
-            var name = family.Trim();
-            foreach (var installed in Families)
-            {
-                if (string.Equals(installed, name, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            return Installed.Value.Contains(family.Trim());
         }
 
         /// <summary>

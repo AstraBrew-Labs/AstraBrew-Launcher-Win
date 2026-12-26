@@ -39,29 +39,14 @@ namespace AstraBrew_Launcher.Views
         /// <summary>下拉框当前承载的清单快照，只有清单变化才重建控件。</summary>
         private string _versionSignature = string.Empty;
 
-        /// <summary>
-        /// 运行环境是否齐（Node + npm）。先按「齐」处理：首帧还没探测完就把按钮画成灰的，
-        /// 会让人以为坏了；探测只要几百毫秒，探测完再翻。
-        /// </summary>
-        private bool _runtimeReady = true;
-
-        /// <summary>当前实例是否可用（内置要真的装过，且依赖装齐）。</summary>
-        private bool _instanceReady = true;
-
         public DashboardPage()
         {
             InitializeComponent();
 
             _tick = DispatcherQueue.CreateTimer();
             _tick.Interval = TimeSpan.FromSeconds(1);
-            _tick.Tick += OnTick;
 
-            // 初始化顺序：版本 → 模式面板 → 服务器地址，三者互相独立
-            SyncFromCatalog();
-            SyncFromShared();
-            ApplyModeVisibility();
-            SyncServiceScope();
-
+            // 在 Loaded 统一同步一次，避免构造和首轮布局重复读取同一份状态。
             Loaded += OnLoaded;
             Unloaded += OnUnloaded;
         }
@@ -77,7 +62,9 @@ namespace AstraBrew_Launcher.Views
             TavernInstances.Changed -= Instances_Changed;
             TavernInstances.Changed += Instances_Changed;
 
+            AppReadiness.Changed -= Runtime_Changed;
             TavernRuntime.Changed -= Runtime_Changed;
+            AppReadiness.Changed += Runtime_Changed;
             TavernRuntime.Changed += Runtime_Changed;
 
             LauncherSettings.Changed -= Settings_Changed;
@@ -100,6 +87,8 @@ namespace AstraBrew_Launcher.Views
             SetServiceRunning();
 
             StartStatusPulse();
+            _tick.Tick -= OnTick;
+            _tick.Tick += OnTick;
             _tick.Start();
 
             // 重活推迟到启动遮罩撤掉之后：探测要起子进程、指标要数磁盘，
@@ -137,7 +126,7 @@ namespace AstraBrew_Launcher.Views
         {
             try
             {
-                await Task.Delay(700);
+                if (App.MainWindow is { } window) await window.Startup.Ready;
 
                 if (!IsLoaded)
                 {
@@ -183,6 +172,7 @@ namespace AstraBrew_Launcher.Views
         {
             TavernSettings.Changed -= Shared_Changed;
             TavernInstances.Changed -= Instances_Changed;
+            AppReadiness.Changed -= Runtime_Changed;
             TavernRuntime.Changed -= Runtime_Changed;
             LauncherSettings.Changed -= Settings_Changed;
             GlobalTavernConfig.Saved -= Config_Saved;
@@ -190,6 +180,7 @@ namespace AstraBrew_Launcher.Views
             LanguageSwitch.LanguageChanged -= OnLanguageChanged;
 
             _tick.Stop();
+            _tick.Tick -= OnTick;
 
             _pulseStoryboard?.Stop();
             _pulseStoryboard = null;
@@ -202,110 +193,26 @@ namespace AstraBrew_Launcher.Views
         {
             UpdateUptime();
             UpdateProcessMetrics();
-        }
-
-        private async Task RefreshMetricsAsync(bool force)
-        {
-            TavernMetrics metrics;
-
-            try
-            {
-                metrics = await TavernMetricsService.CollectAsync(force);
-            }
-            catch
-            {
-                // 采集失败不该让整页变成错误状态：数字留空，其余照常
-                return;
-            }
-
-            ApplyMetrics(metrics);
-        }
-
-        /// <summary>把采集结果铺到四张卡上。</summary>
-        private TavernMetrics? _lastMetrics;
-
-        private void ApplyMetrics(TavernMetrics metrics)
-        {
-            if (ExtensionsValue is null)
-            {
-                return;
-            }
-
-            _lastMetrics = metrics;
-
-            int extensions = metrics.BuiltinExtensions + metrics.ThirdPartyExtensions;
-
-            ExtensionsValue.Text = extensions.ToString();
-            ExtensionsCaption.Text = extensions == 0
-                ? L.Get("Dashboard.Metric.Extensions.None")
-                : L.F("Dashboard.Metric.Extensions.Count", metrics.BuiltinExtensions, metrics.ThirdPartyExtensions);
-
-            CharactersUnit.Text = L.GetOrEmpty("Dashboard.Metric.Cards.Unit");
-            CharactersCount.Text = metrics.CharacterCount.ToString();
-            CharactersUnit.Visibility = metrics.CharacterCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-            CharactersCaption.Text = metrics.CharacterCount == 0
-                ? L.Get("Dashboard.Metric.Cards.None")
-                : L.F("Dashboard.Metric.Cards.Total", TavernMetricsService.FormatSize(metrics.CharacterBytes));
-
-            DiskValue.Text = TavernMetricsService.FormatSize(metrics.TotalBytes);
-            DiskCaption.Text = L.F(
-                "Dashboard.Metric.Disk.Breakdown",
-                TavernMetricsService.FormatSize(metrics.InstallBytes),
-                TavernMetricsService.FormatSize(metrics.DataBytes));
-
-            RequestsValue.Text = metrics.AccessLogEnabled ? metrics.TodayConnections.ToString() : "—";
-            ToolTipService.SetToolTip(
-                RequestsValue,
-                metrics.AccessLogEnabled
-                    ? L.Get("Dashboard.Metric.Requests.Tip")
-                    : L.Get("Dashboard.Metric.Requests.TipOff"));
-
-            LastSyncText.Text = L.F("Dashboard.Metrics.LastSync", $"{metrics.SampledAt:HH:mm:ss}");
-        }
-
-        /// <summary>
-        /// 子进程的内存与 CPU。没在跑就清空——显示上一次的残留值会让人以为服务还在跑。
-        /// </summary>
-        private void UpdateProcessMetrics()
-        {
-            if (MemoryValue is null)
-            {
-                return;
-            }
-
-            TavernProcessState state = TavernRuntime.State;
-
-            if (!state.IsRunning)
-            {
-                MemoryValue.Text = "—";
-                CpuValue.Text = "—";
-                StartupValue.Text = state.StartupSeconds is { } last ? $"{last:0.0} s" : "—";
-                return;
-            }
-
-            // PM2 托管时 LiveProcess 为空，只能按状态里的 pid 现开一个句柄
-            (long memory, double? cpu) = state.ManagedByPm2
-                ? TavernMetricsService.SampleProcess(state.Pid)
-                : TavernMetricsService.SampleProcess();
-
-            MemoryValue.Text = memory > 0 ? TavernMetricsService.FormatSize(memory) : "—";
-            CpuValue.Text = cpu is { } percent ? $"{percent:0.0}%" : "—";
-            StartupValue.Text = state.StartupSeconds is { } seconds ? $"{seconds:0.0} s" : "—";
+            if (TavernRuntime.State.State == TavernRunState.Starting) UpdateLaunchHelp();
         }
 
         /// <summary>
         /// 让版本行显示真实的 Node 版本：环境来源可能在设置里改过，
         /// 探测结果由 <see cref="RuntimeProbe"/> 缓存 30 秒，来回切页面不会反复拉进程。
         /// </summary>
-        private async Task SyncRuntimeLabelAsync()
+        private async Task SyncRuntimeLabelAsync(bool force = false)
         {
             try
             {
-                RuntimeEnvironment env = await RuntimeProbe.ProbeAsync(LauncherSettings.Runtime);
+                var source = LauncherSettings.Runtime;
+                var request = RuntimeProbe.ProbeAsync(source, force);
+                RuntimeEnvironment env = await request;
+                if (!IsLoaded || LauncherSettings.Runtime != source || !RuntimeProbe.IsCurrent(source, request)) return;
+                _shownSource = source;
                 TavernInstances.SetRuntimeLabel(env.Node);
 
                 // 酒馆跑起来要有 Node 与 npm；缺了任一项，启动按钮点了也只会失败
-                _runtimeReady = env.Node is not null && env.Npm is not null;
+                AppReadiness.ApplyRuntime(env);
             }
             catch
             {
@@ -462,12 +369,15 @@ namespace AstraBrew_Launcher.Views
         }
 
         /// <summary>环境来源 / 数据存放改了：版本行与地址都要跟着动。</summary>
+        private RuntimeSource? _shownSource;
         private void Settings_Changed(object? sender, EventArgs e)
         {
             UpdateEnvironmentText();
             SyncEndpoint();
             SyncServiceScope();
-            _ = SyncRuntimeLabelAsync();
+            UpdateMetricsContext();
+            if (_shownSource != LauncherSettings.Runtime && App.MainWindow?.Startup.Ready.IsCompletedSuccessfully == true)
+                _ = SyncRuntimeLabelAsync();
         }
 
         /// <summary>config.yaml 被写过（本页、配置页或恢复默认）：端口可能变了。</summary>
@@ -490,6 +400,7 @@ namespace AstraBrew_Launcher.Views
         /// <summary>运行状态呼吸光晕：进入 Decelerate、循环播放。</summary>
         private void StartStatusPulse()
         {
+            if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled) return;
             if (_pulseStoryboard is not null)
             {
                 return;
@@ -528,8 +439,8 @@ namespace AstraBrew_Launcher.Views
                 TavernInstances.ReloadLocal(instance);
             }
 
-            await RefreshMetricsAsync(force: true);
-            _ = SyncRuntimeLabelAsync();
+            await Task.WhenAll(RefreshMetricsAsync(force: true), SyncRuntimeLabelAsync(force: true));
+            if (!IsLoaded) return;
 
             AppNotify.Success(
                 L.Get("Dashboard.Notify.Metrics.Title"),
@@ -567,29 +478,21 @@ namespace AstraBrew_Launcher.Views
         /// <summary>主操作：没在跑就是「启动」，跑着就是「重启」。</summary>
         private async void PrimaryAction_Click(object sender, RoutedEventArgs e)
         {
-            TavernProcessState state = TavernRuntime.State;
+            await AppReadiness.RunAsync();
+        }
 
-            if (state.IsBusy)
-            {
-                return;
-            }
+        private void Resolve_Click(object sender, RoutedEventArgs e) => LaunchHelp.Open();
 
-            // 按钮已经灰掉，这里再兜一层：键盘回车或快捷键也可能走到这条路上
-            if (!TavernInstances.Current.IsInstalled || !TavernInstances.Current.DepsReady || !_runtimeReady)
-            {
-                return;
-            }
-
-            if (state.IsRunning)
-            {
-                AppNotify.Info(
-                    L.Get("Dashboard.Notify.Restarting.Title"),
-                    L.Get("Dashboard.Notify.Restarting.Body"));
-                await TavernRuntime.RestartAsync();
-                return;
-            }
-
-            await TavernRuntime.StartAsync();
+        private void UpdateLaunchHelp()
+        {
+            var action = AppReadiness.Actions;
+            string text = action.State == TavernRunState.Starting ? TavernRuntime.ProgressText :
+                action.State == TavernRunState.Failed ? TavernRuntime.State.Error ?? string.Empty : string.Empty;
+            LaunchHint.Text = text;
+            LaunchHint.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            string? help = LaunchHelp.Label(action);
+            ResolveButton.Content = help;
+            ResolveButton.Visibility = help == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private async void Stop_Click(object sender, RoutedEventArgs e)
@@ -633,6 +536,7 @@ namespace AstraBrew_Launcher.Views
             SyncFromCatalog();
             UpdateEnvironmentText();
 
+            UpdateMetricsContext();
             // 换了实例、装了新实例之后，「启动」能不能点要重算
             SetServiceRunning();
         }
@@ -788,7 +692,7 @@ namespace AstraBrew_Launcher.Views
             // 换实例就换了数据目录（实例模式）或配置来源，地址与指标跟着重算
             SyncEndpoint();
             UpdateEnvironmentText();
-            _ = RefreshMetricsAsync(force: true);
+            UpdateMetricsContext();
 
             AppNotify.Success(
                 L.Get("Dashboard.Notify.Switched.Title"),
@@ -1075,7 +979,12 @@ namespace AstraBrew_Launcher.Views
                     L.Get("Dash.NotRunning.Title"),
                     L.Get("Dash.NotRunning.Body"),
                     L.Get("Dash.NotRunning.Action"),
-                    () => _ = TavernRuntime.StartAsync());
+                    () =>
+                    {
+                        if (TavernRuntime.IsRunning || TavernRuntime.State.IsBusy) return;
+                        if (AppReadiness.Actions.CanStart) _ = AppReadiness.RunAsync();
+                        else LaunchHelp.Open();
+                    });
                 return;
             }
 
@@ -1275,37 +1184,18 @@ namespace AstraBrew_Launcher.Views
                 StopStatusPulse();
             }
 
-            // 实例没装 / 依赖没装齐 / 运行环境缺失时，「启动」是个必然失败的按钮：
-            // 禁掉它，并把文案换成「接下来该去装什么」，比让用户点出一个报错更有用。
-            _instanceReady = TavernInstances.Current is { IsInstalled: true, DepsReady: true };
-            bool blocked = !running && (!_instanceReady || !_runtimeReady);
-
-            // 没在跑时主按钮是「启动」，跑起来才变成「重启」——一个按钮兼顾两件事，
-            // 也避免「停止状态点重启什么都不会发生」
-            PrimaryActionButton.IsEnabled = !busy && !blocked;
-
-            if (blocked)
+            var action = AppReadiness.Actions;
+            PrimaryActionButton.IsEnabled = action.CanStart && !AppReadiness.Checking;
+            PrimaryActionButton.Style = running ? HeroStopButton.Style : HeroOpenButton.Style;
+            PrimaryActionText.Text = L.Get(AppReadiness.Checking ? "Dashboard.Phase.Runtime" : action.ActionKey);
+            PrimaryActionGlyph.Glyph = !action.CanStart ? "\uE7BA" : running ? "\uE72C" : "\uE768";
+            ToolTipService.SetToolTip(PrimaryActionButton, action.Block switch
             {
-                PrimaryActionText.Text = L.Get(_instanceReady
-                    ? "Dashboard.Action.NeedRuntime"
-                    : "Dashboard.Action.NeedInstance");
-                PrimaryActionGlyph.Glyph = "\uE7BA";
-            }
-            else
-            {
-                PrimaryActionText.Text = L.Get(running
-                    ? "Dashboard.Action.Restart"
-                    : "Dashboard.Action.Start");
-                PrimaryActionGlyph.Glyph = running ? "\uE72C" : "\uE768";
-            }
-
-            ToolTipService.SetToolTip(
-                PrimaryActionButton,
-                blocked
-                    ? L.Get(_instanceReady
-                        ? "Dashboard.Action.NeedRuntimeTip"
-                        : "Dashboard.Action.NeedInstanceTip")
-                    : null);
+                LaunchBlock.None => null,
+                LaunchBlock.Runtime => L.Get("Dashboard.Action.NeedRuntimeTip"),
+                _ => L.Get("Dashboard.Action.NeedInstanceTip")
+            });
+            UpdateLaunchHelp();
 
             HeroStopButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
 

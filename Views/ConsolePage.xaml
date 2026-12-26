@@ -238,6 +238,7 @@
                         Height="30"
                         Padding="0"
                         Click="Clear_Click"
+                        controls:Loc.Name="Console.Action.Clear.Tip"
                         controls:Loc.ToolTip="Console.Action.Clear.Tip"
                         Style="{StaticResource SubtleIconButtonStyle}">
                         <FontIcon FontSize="12" Glyph="&#xE74D;" />
@@ -286,7 +287,7 @@
                         Style="{StaticResource AccentActionButtonStyle}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon FontSize="11" Glyph="&#xE768;" />
-                            <TextBlock FontSize="11.5" controls:Loc.Text="Console.Action.Start" />
+                            <TextBlock x:Name="StartLabel" FontSize="11.5" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -310,6 +311,7 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
@@ -336,11 +338,12 @@
                         VerticalAlignment="Center"
                         FontSize="11"
                         Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                        controls:Loc.Text="Console.Log.Following" />
+                        TextTrimming="CharacterEllipsis" />
 
+                    <HyperlinkButton Grid.Column="3" x:Name="ResolveButton" Click="Resolve_Click" Visibility="Collapsed" />
                     <TextBlock
                         x:Name="SessionText"
-                        Grid.Column="3"
+                        Grid.Column="4"
                         VerticalAlignment="Center"
                         FontFamily="Consolas"
                         FontSize="10.5"
@@ -353,15 +356,24 @@
                     Height="1"
                     Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
-                <ScrollViewer
-                    x:Name="LogScroll"
-                    Grid.Row="2"
-                    Padding="16,10,12,14"
-                    HorizontalScrollBarVisibility="Disabled"
-                    VerticalScrollBarVisibility="Auto"
-                    ViewChanged="LogScroll_ViewChanged">
-                    <StackPanel x:Name="LogStack" Spacing="1" />
-                </ScrollViewer>
+                <ListView x:Name="LogList" Grid.Row="2" Padding="16,10,12,14"
+                          SelectionMode="None" IsItemClickEnabled="False"
+                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                          ScrollViewer.VerticalScrollBarVisibility="Auto"
+                          controls:Loc.Name="Console.Log.Title">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="MinHeight" Value="20" />
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Style="{StaticResource LogLineTextStyle}" DataContextChanged="LogLine_Changed" />
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
             </Grid>
         </Border>
     </Grid>

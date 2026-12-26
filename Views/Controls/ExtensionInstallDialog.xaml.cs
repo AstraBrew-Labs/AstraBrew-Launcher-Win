@@ -35,6 +35,9 @@ namespace AstraBrew_Launcher.Views.Controls
         public ExtensionInstallDialog()
         {
             InitializeComponent();
+            Resources["ControlCornerRadius"] = new CornerRadius(8);
+            // 只改弹窗底部按钮；表单内的地址框和分支下拉框沿用框架圆角。
+            FormPanel.Resources["ControlCornerRadius"] = Application.Current.Resources["ControlCornerRadius"];
 
             // Title 是 object 型，附加属性只认 string；两个按钮文案又是同一个附加属性，
             // 一个元素上只能挂一次，所以这三处一律在代码里给初值（后续由状态覆盖）。

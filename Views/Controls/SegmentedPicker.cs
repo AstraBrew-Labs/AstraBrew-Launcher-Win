@@ -23,6 +23,7 @@ namespace AstraBrew_Launcher.Views.Controls
         private readonly List<RadioButton> _buttons = new();
         private readonly string _groupName = "segment-" + Guid.NewGuid().ToString("N");
         private bool _syncing;
+        private string? _labelLanguage;
 
         /// <summary>用户切换了选项。</summary>
         public event EventHandler? SelectionChanged;
@@ -44,24 +45,18 @@ namespace AstraBrew_Launcher.Views.Controls
 
             Content = _track;
 
-            Rebuild();
-
-            // 选项文案是按语言取的：换语言后自己重建一遍，页面不必逐个通知。
-            //
-            // Loaded 里还要**重建一次**：控件被折叠/移出可视树时 Unloaded 会退订，
-            // 期间发生的语言切换它收不到；等它再显示出来，文案就还是上一种语言
-            // （踩过：引导第 1 步的「从别的启动器导入 / 从旧版导入」在英文界面里仍是中文）。
+            // 属性回调已创建选项；只有离开可视树期间换过语言才需要补刷。
             Loaded += (_, _) =>
             {
                 LanguageSwitch.LanguageChanged -= OnLanguageChanged;
                 LanguageSwitch.LanguageChanged += OnLanguageChanged;
-                Rebuild();
+                RefreshLanguage();
             };
 
             Unloaded += (_, _) => LanguageSwitch.LanguageChanged -= OnLanguageChanged;
         }
 
-        private void OnLanguageChanged(object? sender, EventArgs e) => Rebuild();
+        private void OnLanguageChanged(object? sender, EventArgs e) => RefreshLanguage();
 
         /// <summary>选项文案，英文逗号分隔。</summary>
         public static readonly DependencyProperty OptionsProperty = DependencyProperty.Register(
@@ -148,12 +143,19 @@ namespace AstraBrew_Launcher.Views.Controls
         /// </summary>
         public void RefreshText() => Rebuild();
 
+        private void RefreshLanguage()
+        {
+            if (!string.IsNullOrEmpty(OptionsKey) && _labelLanguage != L.CurrentTag) Rebuild();
+        }
+
         private void Rebuild()
         {
+            _labelLanguage = L.CurrentTag;
             _host.Children.Clear();
             _buttons.Clear();
 
             var labels = ResolveLabels();
+            if (labels.Count == 0) return;
             var glyphs = Split(Glyphs);
 
             for (var i = 0; i < labels.Count; i++)

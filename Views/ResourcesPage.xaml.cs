@@ -463,7 +463,7 @@ namespace AstraBrew_Launcher.Views
 
         public string HintLabel { get; set; } = string.Empty;
 
-        /// <summary>「12 条提示词」或「无提示词结构」——TextGen / NovelAI 的预设本来就没有提示词表。</summary>
+        /// <summary>「12 条提示词」或「无提示词结构」，兼容没有提示词表的旧预设。</summary>
         public string PromptSummary => Prompts.Count > 0
             ? L.F("Res.Value.PromptsCount", Prompts.Count)
             : L.Get("Res.Value.NoPromptStructure");
@@ -499,10 +499,11 @@ namespace AstraBrew_Launcher.Views
             Presets,
         }
 
-        private readonly List<CharacterDetail> _characters = new();
-        private readonly List<WorldBookDetail> _worldBooks = new();
-        private readonly List<ChatDetail> _chats = new();
-        private readonly List<PresetDetail> _presets = new();
+        private IReadOnlyList<CharacterDetail> _characters = Array.Empty<CharacterDetail>();
+        private IReadOnlyList<WorldBookDetail> _worldBooks = Array.Empty<WorldBookDetail>();
+        private IReadOnlyList<ChatArchive> _archives = Array.Empty<ChatArchive>();
+        private IReadOnlyList<ChatDetail> _chats = Array.Empty<ChatDetail>();
+        private IReadOnlyList<PresetDetail> _presets = Array.Empty<PresetDetail>();
 
         private TabKind _tab = TabKind.Characters;
         private string _query = string.Empty;
@@ -521,7 +522,6 @@ namespace AstraBrew_Launcher.Views
         private long _presetsBytes;
         private int _chatGroups;
         private Dictionary<string, int> _chatGroupCounts = new(StringComparer.Ordinal);
-        private Dictionary<string, int> _presetSourceCounts = new(StringComparer.Ordinal);
         private bool _ready;
         private bool _busy;
         private bool _hooked;
@@ -567,248 +567,6 @@ namespace AstraBrew_Launcher.Views
 
             Loaded += OnLoaded;
             Unloaded += OnUnloaded;
-        }
-
-        // ==================== 加载 ====================
-
-        private void OnLoaded(object sender, RoutedEventArgs e)
-        {
-            if (!_hooked)
-            {
-                TavernInstances.Changed += OnEnvironmentChanged;
-                TavernRuntime.Changed += OnEnvironmentChanged;
-                LanguageSwitch.LanguageChanged += OnLanguageChanged;
-                LibraryWatcher.AnyChanged += OnLibraryFilesChanged;
-                _hooked = true;
-            }
-
-            // 页面知道真实数据根，在这里兜底启动监听（幂等）
-            LibraryWatcher.EnsureStarted(_userRoot);
-
-            UpdateTargetChrome();
-            long loadTicks = Stopwatch.GetTimestamp();
-            _ = ReloadAsync().ContinueWith(
-                _ => RuntimeLog.Info($"res.page loaded ms={Stopwatch.GetElapsedTime(loadTicks).TotalMilliseconds:F0}"),
-                TaskScheduler.FromCurrentSynchronizationContext());
-        }
-
-        private void OnUnloaded(object sender, RoutedEventArgs e)
-        {
-            if (!_hooked)
-            {
-                return;
-            }
-
-            TavernInstances.Changed -= OnEnvironmentChanged;
-            TavernRuntime.Changed -= OnEnvironmentChanged;
-            LanguageSwitch.LanguageChanged -= OnLanguageChanged;
-            LibraryWatcher.AnyChanged -= OnLibraryFilesChanged;
-            _hooked = false;
-
-            _reloadCts?.Cancel();
-            _reloadCts = null;
-            _searchDebounce.Stop();
-        }
-
-        /// <summary>
-        /// 换语言：页面上的行与详情都是「读磁盘时拼好的字符串」，
-        /// <c>Loc</c> 刷不到，所以整页按当前分类重读一遍（保留选中项）。
-        /// </summary>
-        private void OnLanguageChanged(object? sender, EventArgs e)
-        {
-            // 快照里存着「解析时按当时语言拼好的字符串」，换语言必须整份重读
-            LibraryCache.Invalidate();
-            UpdateTargetChrome();
-            _ = ReloadAsync(keepSelection: true);
-        }
-
-        /// <summary>
-        /// 静态资源文件被外部改动（用户用别的编辑器改了角色卡 / 世界书 / 预设）。
-        /// 事件在后台线程：回 UI 线程后失效快照并重读，选中项尽量保留。
-        /// </summary>
-        private void OnLibraryFilesChanged(object? sender, EventArgs e)
-        {
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                if (!_ready || !IsLoaded)
-                {
-                    return;
-                }
-
-                LibraryCache.Invalidate();
-                _ = ReloadAsync(keepSelection: true);
-            });
-        }
-
-        /// <summary>换实例、改数据位置、酒馆启停都可能换掉数据目录，整页跟着重读。</summary>
-        private void OnEnvironmentChanged(object? sender, EventArgs e)
-        {
-            // 换实例 / 改数据位置都会换数据根，旧的快照不再适用
-            LibraryCache.Invalidate();
-            UpdateTargetChrome();
-            _ = ReloadAsync(keepSelection: true);
-        }
-
-        private void UpdateTargetChrome()
-        {
-            TavernInstance instance = TavernInstances.Current;
-            TargetInstanceChipText.Text = $"{instance.KindLabel} · {instance.KernelLabel}";
-        }
-
-        /// <summary>
-        /// 把资源读进四张表。数据来自 <see cref="LibraryCache"/>（内存快照 + 单飞加载）：
-        /// 命中时是 0 次磁盘 IO，未命中才会真正扫盘。
-        /// 连点刷新 / 事件连发时用代数令牌丢弃过期结果，避免旧数据覆盖新数据。
-        /// </summary>
-        private async Task ReloadAsync(bool keepSelection = false)
-        {
-            long startTicks = Stopwatch.GetTimestamp();
-            int generation = ++_loadGeneration;
-
-            BeginLoading();
-
-            _reloadCts?.Cancel();
-            var cts = new CancellationTokenSource();
-            _reloadCts = cts;
-
-            LibrarySnapshot snapshot;
-
-            try
-            {
-                snapshot = await LibraryCache.EnsureLoadedAsync(_userRoot);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                EndLoading();
-
-                if (generation == _loadGeneration)
-                {
-                    Notify(L.Get("Res.Notify.ReadFail"), ex.Message, NotifySeverity.Error);
-                }
-
-                return;
-            }
-
-            if (generation != _loadGeneration || cts.IsCancellationRequested)
-            {
-                return;
-            }
-
-            _userRoot = snapshot.UserRoot;
-
-            _characters.Clear();
-            foreach (CharacterCard card in snapshot.Characters)
-            {
-                _characters.Add(ToDetail(card));
-            }
-
-            _worldBooks.Clear();
-            foreach (WorldBook book in snapshot.Worlds)
-            {
-                _worldBooks.Add(ToDetail(book, _userRoot));
-            }
-
-            _chats.Clear();
-            foreach (ChatArchive chat in snapshot.Chats)
-            {
-                _chats.Add(ToDetail(chat));
-            }
-
-            _presets.Clear();
-            foreach (PresetFile preset in snapshot.Presets)
-            {
-                _presets.Add(ToDetail(preset));
-            }
-
-            if (!keepSelection)
-            {
-                _selectedCharacter = null;
-                _selectedWorldBook = null;
-                _selectedChat = null;
-                _selectedPreset = null;
-            }
-            else
-            {
-                ClampSelection();
-            }
-
-            ComputeStats();
-
-            ApplyTabChrome();
-            EnsureSelection();
-            RefreshRows();
-            ShowDetailForSelection();
-
-            EndLoading();
-
-            RuntimeLog.Info(
-                $"res.load chars={_characters.Count} worlds={_worldBooks.Count} chats={_chats.Count} presets={_presets.Count} " +
-                $"ms={Stopwatch.GetElapsedTime(startTicks).TotalMilliseconds:F0}");
-
-            if (snapshot.Error is not null)
-            {
-                Notify(L.Get("Res.Notify.ReadFail"), snapshot.Error, NotifySeverity.Error);
-            }
-        }
-
-        /// <summary>
-        /// 摘要与分组计数只在数据变化时算一次：搜索每敲一个字符都重算 Sum/Count(Distinct)
-        /// 是纯浪费，数据没变结果也不会变。
-        /// </summary>
-        private void ComputeStats()
-        {
-            _charactersBytes = _characters.Sum(item => item.Bytes);
-            _worldsBytes = _worldBooks.Sum(item => item.Bytes);
-            _presetsBytes = _presets.Sum(item => item.Bytes);
-
-            _chatGroupCounts = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (ChatDetail chat in _chats)
-            {
-                _chatGroupCounts[chat.Group] = _chatGroupCounts.TryGetValue(chat.Group, out int count) ? count + 1 : 1;
-            }
-
-            _chatGroups = _chatGroupCounts.Count;
-
-            _presetSourceCounts = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (PresetDetail preset in _presets)
-            {
-                _presetSourceCounts[preset.Source] = _presetSourceCounts.TryGetValue(preset.Source, out int count) ? count + 1 : 1;
-            }
-        }
-
-        private void BeginLoading()
-        {
-            _loading = true;
-            LoadRing.Visibility = Visibility.Collapsed;
-            LoadRing.IsActive = false;
-            _loadRingTimer.Stop();
-            _loadRingTimer.Start();
-        }
-
-        private void EndLoading()
-        {
-            _loading = false;
-            _loadRingTimer.Stop();
-
-            if (LoadRing is null)
-            {
-                return;
-            }
-
-            LoadRing.IsActive = false;
-            LoadRing.Visibility = Visibility.Collapsed;
-        }
-
-        /// <summary>重读之后列表可能变短，旧下标要收回到合法范围。</summary>
-        private void ClampSelection()
-        {
-            _selectedCharacter = Clamp(_selectedCharacter, _characters.Count);
-            _selectedWorldBook = Clamp(_selectedWorldBook, _worldBooks.Count);
-            _selectedChat = Clamp(_selectedChat, _chats.Count);
-            _selectedPreset = Clamp(_selectedPreset, _presets.Count);
-
-            static int? Clamp(int? value, int count) =>
-                count == 0 ? null : Math.Clamp(value ?? 0, 0, count - 1);
         }
 
         // ==================== 映射 ====================
@@ -864,13 +622,16 @@ namespace AstraBrew_Launcher.Views
             };
         }
 
+        private static string ChatTitle(string fileName)
+        {
+            string stem = System.IO.Path.GetFileNameWithoutExtension(fileName);
+            int dash = stem.IndexOf(" - ", StringComparison.Ordinal);
+            return dash > 0 ? stem[..dash] : stem;
+        }
+
         private static ChatDetail ToDetail(ChatArchive chat)
         {
-            // 文件名形如「角色名 - 2026-11-03@22-14-03.jsonl」，标题只留前半段
-            string stem = System.IO.Path.GetFileNameWithoutExtension(chat.FileName);
-            int dash = stem.IndexOf(" - ", StringComparison.Ordinal);
-            string name = dash > 0 ? stem[..dash] : stem;
-
+            string name = ChatTitle(chat.FileName);
             var messages = chat.Preview.Select(line => new ChatMessageItem
             {
                 Speaker = line.IsUser ? L.Get("Res.Value.SpeakerMe") : line.Speaker,
@@ -1005,13 +766,11 @@ namespace AstraBrew_Launcher.Views
             ListIconGlyph.Foreground = new SolidColorBrush(color);
 
             ListTitleText.Text = TitleOf(_tab);
-            TabFolderChip.Text = _tab == TabKind.Presets
-                ? L.F("Res.Dir.Presets.Folders", TavernLibrary.PresetDirectories().Count)
-                : FolderOf(_tab);
+            TabFolderChip.Text = FolderOf(_tab);
             DataPathText.Text = CurrentDirectory();
             ListFootText.Text = FootOf(_tab);
 
-            ImportButton.Visibility = _tab == TabKind.Chats ? Visibility.Collapsed : Visibility.Visible;
+            EmptyImport.Visibility = ImportButton.Visibility = _tab == TabKind.Chats ? Visibility.Collapsed : Visibility.Visible;
             ImportButtonText.Text = L.Get(_tab switch
             {
                 TabKind.Characters => "Res.Action.ImportCharacters",
@@ -1056,6 +815,7 @@ namespace AstraBrew_Launcher.Views
 
         private void RefreshRows()
         {
+            using var trace = new PerformanceTrace("library.rows");
             // 后台/局部建好后一次性替换数据源：1 次 Reset，而不是 Clear + N 次 Add。
             var rows = new List<ResourceRow>(64);
 
@@ -1156,9 +916,11 @@ namespace AstraBrew_Launcher.Views
 
             for (int i = 0; i < _chats.Count; i++)
             {
-                ChatDetail item = _chats[i];
+                // 列表只读元数据。预览消息按选中项转换，不能在切换分类时构造上万份详情。
+                ChatArchive item = _archives[i];
+                string title = ChatTitle(item.FileName);
 
-                if (!Matches(item.Group, item.Name, item.FileName))
+                if (_query.Length > 0 && !Matches(item.Group, title, item.FileName))
                 {
                     continue;
                 }
@@ -1182,9 +944,9 @@ namespace AstraBrew_Launcher.Views
                 {
                     Index = i,
                     FullPath = item.FullPath,
-                    Title = item.Name,
+                    Title = title,
                     Subtitle = item.FileName,
-                    Meta = L.F("Res.Row.ChatMeta", item.MessageCount, item.SizeLabel),
+                    Meta = L.F("Res.Row.ChatMeta", item.MessageCount, ResourcePalette.Size(item.Bytes)),
                     Glyph = "\uE8BD",
                     Selected = _selectedChat == i,
                 });
@@ -1193,31 +955,13 @@ namespace AstraBrew_Launcher.Views
 
         private void BuildPresetRows(List<ResourceRow> sink)
         {
-            string? lastFolder = null;
-
             for (int i = 0; i < _presets.Count; i++)
             {
                 PresetDetail item = _presets[i];
 
-                if (!Matches(item.Name, item.Model, item.FileName, item.Source))
+                if (!Matches(item.Name, item.Model, item.FileName))
                 {
                     continue;
-                }
-
-                // 四家接口的预设混在一张表里，按来源目录分组，否则「模型」「上下文」这些字段
-                // 在不同来源下含义都不一样，看着像数据串了
-                if (item.Source != lastFolder)
-                {
-                    lastFolder = item.Source;
-
-                    int groupCount = _presetSourceCounts.TryGetValue(item.Source, out int count) ? count : 1;
-
-                    sink.Add(new ResourceRow("#C08A00")
-                    {
-                        IsGroup = true,
-                        Title = item.Source,
-                        Meta = L.F("Res.Row.Presets", groupCount),
-                    });
                 }
 
                 sink.Add(new ResourceRow("#C08A00")
@@ -1422,7 +1166,7 @@ namespace AstraBrew_Launcher.Views
 
         private DataTemplate? DetailTemplate(string key) => Resources.ContainsKey(key) ? Resources[key] as DataTemplate : null;
 
-        private static T? Pick<T>(List<T> list, int? index)
+        private static T? Pick<T>(IReadOnlyList<T> list, int? index)
             where T : class
             => index is int value && value >= 0 && value < list.Count ? list[value] : null;
 
@@ -1430,12 +1174,8 @@ namespace AstraBrew_Launcher.Views
 
         private async void Import_Click(object sender, RoutedEventArgs e)
         {
-            if (_busy)
-            {
-                return;
-            }
-
-            string folder = ImportDirectory();
+            if (!TargetValid || _busy) return;
+            string folder = CurrentDirectory();
 
             if (!Directory.Exists(folder))
             {
@@ -1501,10 +1241,11 @@ namespace AstraBrew_Launcher.Views
         /// <summary>选完文件之后的实际导入：结构检查 → 复制 → 报告。</summary>
         private async Task RunImportAsync(IReadOnlyList<string> paths)
         {
-            string folder = ImportDirectory();
+            if (!TargetValid || _busy) return;
+            string folder = CurrentDirectory();
 
             _busy = true;
-            ImportButton.IsEnabled = false;
+            EmptyImport.IsEnabled = ImportButton.IsEnabled = false;
 
             // 先按分类做结构检查再复制：一张普通 PNG 混进 characters 目录，
             // 列表里就多一条打不开的空卡，用户还得回头找是哪个文件
@@ -1519,7 +1260,11 @@ namespace AstraBrew_Launcher.Views
 
             try
             {
-                report = await TavernLibrary.ImportAsync(kind, folder, paths);
+                var progress = new Progress<int>(count =>
+                {
+                    if (_busy && IsLoaded) ImportButtonText.Text = L.F("Resources.Import.Progress.Text", count, paths.Count);
+                });
+                report = await TavernLibrary.ImportAsync(kind, folder, paths, progress);
             }
             catch (Exception ex)
             {
@@ -1532,11 +1277,15 @@ namespace AstraBrew_Launcher.Views
             finally
             {
                 _busy = false;
-                ImportButton.IsEnabled = true;
+                EmptyImport.IsEnabled = ImportButton.IsEnabled = TargetValid;
+                if (IsLoaded) ApplyTabChrome();
             }
 
             if (report.Imported > 0)
             {
+                if (!IsLoaded || folder != CurrentDirectory()) { LibraryCache.Invalidate(); return; }
+                _importPath = report.LastPath;
+                _query = SearchBox.Text = string.Empty;
                 // 我们自己写进去的文件：先失效内存快照，否则读到的还是旧列表
                 LibraryCache.Invalidate();
                 await ReloadAsync(keepSelection: true);
@@ -1613,6 +1362,7 @@ namespace AstraBrew_Launcher.Views
                 CloseButtonText = L.Get("Res.Import.Dialog.Close"),
                 DefaultButton = ContentDialogButton.Close,
             };
+            dialog.Resources["ControlCornerRadius"] = new CornerRadius(8);
 
             await dialog.ShowAsync();
         }
@@ -1680,7 +1430,7 @@ namespace AstraBrew_Launcher.Views
 
         private void OpenWorkbench_Click(object sender, RoutedEventArgs e)
         {
-            if (SelectedFullPath is not { Length: > 0 } path)
+            if (!TargetValid || SelectedFullPath is not { Length: > 0 } path)
             {
                 return;
             }
@@ -1719,7 +1469,7 @@ namespace AstraBrew_Launcher.Views
 
         private async void Delete_Click(object sender, RoutedEventArgs e)
         {
-            if (_busy || SelectedFullPath is not { Length: > 0 } path)
+            if (!TargetValid || _busy || SelectedFullPath is not { Length: > 0 } path)
             {
                 return;
             }
@@ -1739,6 +1489,7 @@ namespace AstraBrew_Launcher.Views
                 CloseButtonText = L.Get("Common.Action.Cancel.Content"),
                 DefaultButton = ContentDialogButton.Close,
             };
+            dialog.Resources["ControlCornerRadius"] = new CornerRadius(8);
 
             if (Application.Current.Resources.TryGetValue("DangerDialogButtonStyle", out object dangerStyle)
                 && dangerStyle is Style style)
@@ -1751,6 +1502,7 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
+            if (!TargetValid || path != SelectedFullPath) return;
             _busy = true;
 
             bool ok;
@@ -1797,16 +1549,8 @@ namespace AstraBrew_Launcher.Views
             TabKind.Characters => TavernLibrary.CharactersDirectory(),
             TabKind.WorldBooks => TavernLibrary.WorldsDirectory(),
             TabKind.Chats => TavernLibrary.ChatsDirectory(),
-
-            // 预设散在好几家 Settings 目录里，界面上给它们的共同父目录
-            _ => TavernLibrary.UserDirectory(),
+            _ => LibraryFiles.PresetDirectory(_userRoot),
         };
-
-        /// <summary>导入往哪个目录写：预设统一进 OpenAI Settings，别让用户猜该放哪一家。</summary>
-        private string ImportDirectory() => _tab == TabKind.Presets
-            ? TavernLibrary.PresetDirectories().FirstOrDefault()
-                ?? System.IO.Path.Combine(TavernLibrary.UserDirectory(), "OpenAI Settings")
-            : CurrentDirectory();
 
         private static string TitleOf(TabKind tab) => L.Get(tab switch
         {
@@ -1821,7 +1565,7 @@ namespace AstraBrew_Launcher.Views
             TabKind.Characters => "characters",
             TabKind.WorldBooks => "worlds",
             TabKind.Chats => "chats",
-            _ => "OpenAI Settings",
+            _ => LibraryFiles.PresetFolder,
         };
 
         private static string GlyphOf(TabKind tab) => tab switch

@@ -118,6 +118,8 @@ namespace AstraBrew_Launcher.Views
 
         // ==================== 生命周期 ====================
 
+        internal static bool FocusCurrent { get; set; }
+
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
             // 先减后加：避免同一页面重复 Loaded 时累积多份订阅
@@ -136,6 +138,12 @@ namespace AstraBrew_Launcher.Views
 
 
             ApplyLocalizedChrome();
+            if (FocusCurrent)
+            {
+                FocusCurrent = false;
+                if (TavernInstances.Current.IsBuiltin) BuiltinTab.IsChecked = true;
+                else LocalTab.IsChecked = true;
+            }
             ApplyTab();
             SyncFromCatalog();
             RefreshScanEntry();
@@ -210,7 +218,11 @@ namespace AstraBrew_Launcher.Views
         {
             try
             {
-                RuntimeEnvironment env = await RuntimeProbe.ProbeAsync(LauncherSettings.Runtime);
+                var source = LauncherSettings.Runtime;
+                var task = RuntimeProbe.ProbeAsync(source);
+                RuntimeEnvironment env = await task;
+                if (!IsLoaded || source != LauncherSettings.Runtime || !RuntimeProbe.IsCurrent(source, task)) return;
+                AppReadiness.ApplyRuntime(env);
                 TavernInstances.SetRuntimeLabel(env.Node);
             }
             catch (Exception)

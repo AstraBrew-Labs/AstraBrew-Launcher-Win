@@ -1,6 +1,10 @@
 {
   "Cfg.Port.Checking": ["正在检测端口…", "Checking port…"],
+  "Cfg.Port.Active": ["酒馆正在使用端口 {0}，停止后可修改", "Tavern is using port {0}. Stop it to edit."],
+  "Cfg.Port.Locked": ["酒馆停止后可修改端口", "Stop the tavern to edit the port."],
+  "Cfg.Port.ChangeBlocked": ["此配置会更改端口，请先停止酒馆。", "This configuration changes the port. Stop the tavern first."],
   "Cfg.Port.Free": ["端口 {0} 可用", "Port {0} is available"],
+  "Cfg.Port.BusyLocked": ["端口 {0} 已被占用，停止酒馆后可修改", "Port {0} is busy. Stop the tavern to edit."],
   "Cfg.Port.Busy": ["端口 {0} 已被占用，请换一个", "Port {0} is already in use, pick another"],
   "Cfg.Port.BusyOwner": ["端口 {0} 已被 {1} 占用，请换一个", "Port {0} is held by {1}, pick another"],
   "Run.Log.PortBusyFound": ["端口 {0} 已被占用（{1}），先尝试解除", "Port {0} is in use ({1}), trying to release it"],

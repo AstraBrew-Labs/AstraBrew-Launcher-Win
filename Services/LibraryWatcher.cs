@@ -21,19 +21,31 @@ namespace AstraBrew_Launcher.Services
         private readonly List<FileSystemWatcher> _watchers = new();
         private readonly Timer _debounce;
         private int _pending;
-        private bool _disposed;
+        private volatile bool _disposed;
+        private volatile bool _rebind;
+        internal bool NeedsRebind => _rebind;
+        internal string Root { get; }
 
         private LibraryWatcher(string root)
         {
             _debounce = new Timer(_ => Flush(), null, Timeout.Infinite, Timeout.Infinite);
 
-            Watch(Path.Combine(root, "characters"));
-            Watch(Path.Combine(root, "worlds"));
-
-            foreach (string folder in TavernLibrary.PresetDirectories())
-            {
-                Watch(folder);
-            }
+            Root = root;
+            // 新实例可能连 data/default-user 的上级都还没有。只监听最近存在目录的
+            // 下一段名字，不要把整棵父目录或磁盘上的无关变化变成资源重扫。
+            string ancestor = root;
+            while (!Directory.Exists(ancestor) && Path.GetDirectoryName(ancestor) is { Length: > 0 } parent)
+                ancestor = parent;
+            // 只关心相关目录的创建、删除和改名，其他 Settings 目录不触发重新扫描。
+            if (ancestor == root)
+                Watch(root, true, "characters", "worlds", "chats", LibraryFiles.PresetFolder);
+            else if (ancestor == Path.GetDirectoryName(root))
+                Watch(ancestor, true, Path.GetFileName(root), "characters", "worlds", "chats"); // 兼容旧布局
+            else
+                Watch(ancestor, true, Path.GetRelativePath(ancestor, root).Split(Path.DirectorySeparatorChar)[0]);
+            Watch(TavernLibrary.Prefer(Path.Combine(root, "characters")));
+            Watch(TavernLibrary.Prefer(Path.Combine(root, "worlds")));
+            Watch(LibraryFiles.PresetDirectory(root), false, "*.json");
         }
 
         /// <summary>目录变了（换实例）要整个换掉，所以只留一个当前实例。</summary>
@@ -57,7 +69,7 @@ namespace AstraBrew_Launcher.Services
         {
             lock (Gate)
             {
-                if (Current is not null && string.Equals(_root, root, StringComparison.OrdinalIgnoreCase))
+                if (Current is { _rebind: false } && string.Equals(_root, root, StringComparison.OrdinalIgnoreCase))
                 {
                     return;
                 }
@@ -108,11 +120,11 @@ namespace AstraBrew_Launcher.Services
             _debounce.Dispose();
         }
 
-        private void Watch(string folder)
+        private void Watch(string folder, bool directoriesOnly = false, params string[] filters)
         {
             if (!Directory.Exists(folder))
             {
-                // 目录还没建（新装实例）：等下一次 Start 再来
+                // 目录还没建，等待上级目录的创建通知后再绑定
                 return;
             }
 
@@ -120,7 +132,7 @@ namespace AstraBrew_Launcher.Services
             {
                 var watcher = new FileSystemWatcher(folder)
                 {
-                    NotifyFilter = NotifyFilters.FileName
+                    NotifyFilter = directoriesOnly ? NotifyFilters.DirectoryName : NotifyFilters.FileName
                         | NotifyFilters.DirectoryName
                         | NotifyFilters.LastWrite
                         | NotifyFilters.Size,
@@ -130,6 +142,14 @@ namespace AstraBrew_Launcher.Services
                     InternalBufferSize = 64 * 1024,
                 };
 
+                foreach (string filter in filters) watcher.Filters.Add(filter);
+
+                if (directoriesOnly)
+                {
+                    watcher.Created += Rebind;
+                    watcher.Deleted += Rebind;
+                    watcher.Renamed += Rebind;
+                }
                 watcher.Changed += OnChanged;
                 watcher.Created += OnChanged;
                 watcher.Deleted += OnChanged;
@@ -147,7 +167,8 @@ namespace AstraBrew_Launcher.Services
 
         private void OnChanged(object sender, FileSystemEventArgs e) => Schedule();
 
-        private void OnError(object sender, ErrorEventArgs e) => Schedule();
+        private void Rebind(object sender, FileSystemEventArgs e) => _rebind = true;
+        private void OnError(object sender, ErrorEventArgs e) { _rebind = true; Schedule(); }
 
         private void Schedule()
         {
@@ -157,7 +178,8 @@ namespace AstraBrew_Launcher.Services
             }
 
             Interlocked.Exchange(ref _pending, 1);
-            _debounce.Change(DebounceMs, Timeout.Infinite);
+            try { _debounce.Change(DebounceMs, Timeout.Infinite); }
+            catch (ObjectDisposedException) { /* root changed during callback */ }
         }
 
         private void Flush()
@@ -168,6 +190,7 @@ namespace AstraBrew_Launcher.Services
             }
 
             RuntimeLog.Info("res.watch change");
+            if (!LibraryCache.OnFilesChanged(this)) return;
             Changed?.Invoke(this, EventArgs.Empty);
             AnyChanged?.Invoke(this, EventArgs.Empty);
         }

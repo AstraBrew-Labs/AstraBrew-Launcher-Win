@@ -56,23 +56,84 @@ namespace AstraBrew_Launcher.Services
             Changed?.Invoke(null, EventArgs.Empty);
         }
 
+        internal static TavernActionState Actions
+        {
+            get
+            {
+                var instance = TavernInstances.Current;
+                return TavernActionState.Evaluate(TavernRuntime.State.State, instance.IsInstalled, instance.DepsReady, RuntimeReady);
+            }
+        }
+
+        private static bool _checking;
+        internal static bool Checking { get; private set; }
+        internal static async Task RunAsync()
+        {
+            if (_checking || !Actions.CanStart) return;
+            var target = TavernInstances.Current;
+            var source = LauncherSettings.Runtime;
+            var before = TavernRuntime.State;
+            _checking = true;
+            try
+            {
+                Checking = true;
+                Changed?.Invoke(null, EventArgs.Empty);
+                var request = RuntimeProbe.ProbeAsync(source);
+                var env = await request;
+                if (source != LauncherSettings.Runtime) return;
+                if (ReferenceEquals(env, RuntimeEnvironment.Empty) || !RuntimeProbe.IsCurrent(source, request))
+                {
+                    AppNotify.Warning(L.Get("Dashboard.Probe.RetryTitle"), L.Get("Dashboard.Probe.RetryBody"));
+                    return;
+                }
+                ApplyRuntime(env);
+                Checking = false;
+                if (target != TavernInstances.Current || source != LauncherSettings.Runtime ||
+                    before != TavernRuntime.State || !Actions.CanStart) return;
+                if (before.IsRunning) await TavernRuntime.RestartAsync();
+                else await TavernRuntime.StartAsync();
+            }
+            catch (Exception ex)
+            {
+                RuntimeLog.Warn($"launch failed {ex.GetType().Name}");
+                AppNotify.Error(L.Get("Run.StartFail.Title"), ex.Message);
+            }
+            finally
+            {
+                Checking = _checking = false;
+                Changed?.Invoke(null, EventArgs.Empty);
+            }
+        }
+
+        internal static void ApplyRuntime(RuntimeEnvironment env)
+        {
+            if (ReferenceEquals(env, RuntimeEnvironment.Empty)) return;
+            bool ready = env.Node != null && env.Npm != null;
+            if (RuntimeReady == ready) return;
+            RuntimeReady = ready;
+            Changed?.Invoke(null, EventArgs.Empty);
+        }
+
         /// <summary>完整刷新一次：实例 + 配置 + 运行环境（环境探测有 30 秒缓存）。</summary>
         public static async Task RefreshAsync(bool force = false)
         {
-            bool instance = TavernInstances.Current is { IsInstalled: true, DepsReady: true };
-            bool config = GlobalTavernConfig.HasGlobalConfig;
             bool runtime = RuntimeReady;
 
             try
             {
-                RuntimeEnvironment env = await RuntimeProbe.ProbeAsync(LauncherSettings.Runtime, force);
-                runtime = env.Node is not null && env.Npm is not null;
+                var source = LauncherSettings.Runtime;
+                var request = RuntimeProbe.ProbeAsync(source, force);
+                RuntimeEnvironment env = await request;
+                if (source != LauncherSettings.Runtime || !RuntimeProbe.IsCurrent(source, request)) return;
+                if (!ReferenceEquals(env, RuntimeEnvironment.Empty)) runtime = env.Node is not null && env.Npm is not null;
             }
             catch (Exception)
             {
                 // 探测失败按「可用」处理：宁可不拦，也不要因为探测本身出错把功能全锁死
             }
 
+            bool instance = TavernInstances.Current is { IsInstalled: true, DepsReady: true };
+            bool config = GlobalTavernConfig.HasGlobalConfig;
             if (instance == InstanceReady && config == ConfigReady && runtime == RuntimeReady)
             {
                 return;

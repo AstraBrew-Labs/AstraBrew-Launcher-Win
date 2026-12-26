@@ -52,13 +52,13 @@ namespace AstraBrew_Launcher.Services
             return map;
         }
 
-        public static void SaveCharacters(string userRoot, IEnumerable<CharacterCard> cards)
+        public static void SaveCharacters(string userRoot, IEnumerable<CharacterCard> cards, LibraryLoadContext context)
         {
             var file = new CharacterIndexFile
             {
                 Schema = Schema,
                 Root = userRoot,
-                Language = L.CurrentTag,
+                Language = context.Language,
                 BuiltTicks = DateTime.UtcNow.Ticks,
             };
 
@@ -73,7 +73,7 @@ namespace AstraBrew_Launcher.Services
                 });
             }
 
-            Write(PathFor(userRoot, "characters.json"), JsonSerializer.SerializeToUtf8Bytes(file, LibraryIndexJsonContext.Default.CharacterIndexFile));
+            Write(context, PathFor(userRoot, "characters.json"), JsonSerializer.SerializeToUtf8Bytes(file, LibraryIndexJsonContext.Default.CharacterIndexFile));
         }
 
         // ==================== 世界书 ====================
@@ -99,13 +99,13 @@ namespace AstraBrew_Launcher.Services
             return map;
         }
 
-        public static void SaveWorlds(string userRoot, IEnumerable<WorldBook> books)
+        public static void SaveWorlds(string userRoot, IEnumerable<WorldBook> books, LibraryLoadContext context)
         {
             var file = new WorldIndexFile
             {
                 Schema = Schema,
                 Root = userRoot,
-                Language = L.CurrentTag,
+                Language = context.Language,
                 BuiltTicks = DateTime.UtcNow.Ticks,
             };
 
@@ -120,7 +120,7 @@ namespace AstraBrew_Launcher.Services
                 });
             }
 
-            Write(PathFor(userRoot, "worlds.json"), JsonSerializer.SerializeToUtf8Bytes(file, LibraryIndexJsonContext.Default.WorldIndexFile));
+            Write(context, PathFor(userRoot, "worlds.json"), JsonSerializer.SerializeToUtf8Bytes(file, LibraryIndexJsonContext.Default.WorldIndexFile));
         }
 
         // ==================== 读 ====================
@@ -192,7 +192,7 @@ namespace AstraBrew_Launcher.Services
             return Path.Combine(Root, key, name);
         }
 
-        private static void Write(string path, byte[] bytes)
+        private static void Write(LibraryLoadContext context, string path, byte[] bytes)
         {
             try
             {
@@ -204,9 +204,13 @@ namespace AstraBrew_Launcher.Services
 
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
-                string temp = path + ".tmp";
-                File.WriteAllBytes(temp, bytes);
-                File.Move(temp, path, overwrite: true);
+                string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllBytes(temp, bytes);
+                    LibraryCache.Commit(context, () => File.Move(temp, path, overwrite: true));
+                }
+                finally { File.Delete(temp); }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {

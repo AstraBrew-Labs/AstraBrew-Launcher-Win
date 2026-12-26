@@ -18,11 +18,15 @@ namespace AstraBrew_Launcher
         /// <summary>换语言时重建窗口用：把全局引用指向新窗口，页面里的 App.MainWindow 自动跟着换。</summary>
         internal static void SetMainWindow(MainWindow window) => MainWindow = window;
 
+        private readonly double _settingsMs, _initMs;
+
         public App()
         {
             // 设置必须在任何 UI 创建之前读进来：主题、字体族、缩放都要用在首帧上，
             // 否则会先闪一帧系统默认外观再跳到用户选的那套。
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
             SettingsStore.Load();
+            _settingsMs = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
 
             // 语言要排在 InitializeComponent 之前：x:Uid 在元素创建的那一刻就解析掉了，
             // 晚一步设置，首帧就会闪一下旧语言。
@@ -31,6 +35,7 @@ namespace AstraBrew_Launcher
             InitializeComponent();
 
             ApplyStartupAppearance();
+            _initMs = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
 
             // WinUI 3 的启动期异常常常表现为「进程直接消失」，事件日志里只有 0xc000027b，
             // 看不到托管栈。这里兜底落一份日志，方便定位到底是哪一层抛的。
@@ -77,6 +82,8 @@ namespace AstraBrew_Launcher
             // 日志会话要最先开：后面任何一步出错（协议注册、单实例、窗口创建）都得留痕。
             // 它自己会先清理过期文件，失败也静默，不会挡住启动。
             RuntimeLog.StartSession();
+            RuntimeLog.Info($"perf app.settings ms={_settingsMs:F1} app.initMs={_initMs:F1}");
+            PerformanceTrace.Boot("launch");
 
             // 更新进行中：更新器还活着的时候，绝不能再去动注册表、抢单实例锁或开第二个窗口
             // （那时候程序目录正在被改名/替换，再启动就是半成品）。
@@ -112,7 +119,17 @@ namespace AstraBrew_Launcher
                 return;
             }
 
+            // 存档解析和窗口构造并行；恢复完成后才能认领 PM2，避免历史与实时输出交错。
+            var history = TavernRuntime.RestoreConsoleHistoryAsync();
+            var construction = new PerformanceTrace("shell.construct");
             var window = new MainWindow();
+            construction.Dispose();
+            window.Activated += FirstActivation;
+            void FirstActivation(object sender, WindowActivatedEventArgs e)
+            {
+                window.Activated -= FirstActivation;
+                PerformanceTrace.Boot("activated");
+            }
             MainWindow = window;
             window.Activate();
 
@@ -136,14 +153,6 @@ namespace AstraBrew_Launcher
             SingleInstance.Listen(message =>
                 window.DispatcherQueue.TryEnqueue(() => window.HandleDeepLink(message)));
 
-            // 资源预加载：等窗口画完再开始（800 ms），不占启动关键路径。
-            // 它只是把「第一次进资源页」的等待提前，失败静默，进页面时照常按需加载。
-            _ = Task.Run(async () =>
-            {
-                await Task.Delay(TimeSpan.FromSeconds(0.8)).ConfigureAwait(false);
-                AstraBrew_Launcher.Services.LibraryCache.WarmUp();
-            });
-
             // 解析一次终端：日志里留下「这次用的哪个 shell」，设置改了没生效时一眼能看出来
             _ = Task.Run(() => AstraBrew_Launcher.Services.ShellRunner.Resolve());
 
@@ -159,17 +168,18 @@ namespace AstraBrew_Launcher
             // 从这里开始记操作日志：之前的写入都是「载入配置」，不是用户干的
             ActivityLog.Enabled = true;
 
-            // 先把控制台里上一轮保存的日志载回来：用户重开启动器要看到的是「上次那一屏」，
-            // 而不是从 PM2 重新拼一份结构都不一样的。必须在认领之前，认领要据此判断
-            // 「还要不要从 PM2 兜底回放」。
-            TavernRuntime.RestoreConsoleHistory();
-
-            // 上一轮关掉启动器后由 PM2 托管、现在还在跑的酒馆要认领回来：
-            // 否则界面显示「未启动」而端口被占着，用户点启动只会撞端口
-            _ = TavernRuntime.AdoptExistingAsync();
+            _ = AdoptAfterRestoreAsync(history);
 
             // 启动后的静默更新检查：不挡首屏，也不弹窗，有新版才在右下角冒一条
             _ = CheckUpdatesInBackgroundAsync();
+        }
+
+        private static async Task AdoptAfterRestoreAsync(Task history)
+        {
+            try { await history; }
+            catch (Exception ex) { RuntimeLog.Warn($"console.restore {ex.GetType().Name}"); }
+            if (MainWindow is not { IsClosing: false } || TavernRuntime.State.State != TavernRunState.NotStarted) return;
+            _ = TavernRuntime.AdoptExistingAsync();
         }
 
         /// <summary>

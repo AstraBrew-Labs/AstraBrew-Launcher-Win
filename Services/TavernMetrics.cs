@@ -37,62 +37,38 @@ namespace AstraBrew_Launcher.Services
     /// 指标采集。磁盘遍历要几百毫秒到几秒（安装目录里躺着 node_modules），
     /// 所以只在后台线程跑，调用方拿到结果再回 UI。
     /// </summary>
+    internal sealed record MetricsContext(string InstallRoot, string DataRoot)
+    {
+        internal static MetricsContext Current => new(TavernInstances.Current.Path, TavernRuntime.ResolveUserRoot());
+    }
+
     public static class TavernMetricsService
     {
         /// <summary>结果缓存：来回切页面不必把几万个文件再数一遍。</summary>
         private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(20);
 
-        private static readonly object Gate = new();
-        private static TavernMetrics _cached = TavernMetrics.Empty;
-        private static DateTime _cachedAt = DateTime.MinValue;
-        private static Task<TavernMetrics>? _running;
+        private static readonly SingleFlight<MetricsContext, TavernMetrics> Cache = new(CacheTtl);
+        internal static void Invalidate() => Cache.Invalidate();
+        internal static bool IsCurrent(Task<TavernMetrics> task) => Cache.IsCurrent(task);
 
         // CPU 采样要两次采样的差值，这里记住上一次的时间点
         private static TimeSpan _lastCpuTime;
         private static long _lastCpuAt;
 
         /// <summary>采集一次；<paramref name="force"/> 为 true 时忽略缓存（刷新按钮）。</summary>
-        public static Task<TavernMetrics> CollectAsync(bool force = false)
+        public static Task<TavernMetrics> CollectAsync(bool force = false) => CollectAsync(MetricsContext.Current, force);
+
+        internal static Task<TavernMetrics> CollectAsync(MetricsContext context, bool force)
         {
-            lock (Gate)
-            {
-                if (!force && DateTime.UtcNow - _cachedAt < CacheTtl)
-                {
-                    return Task.FromResult(_cached);
-                }
-
-                // 已经在采了就直接复用，别为一次刷新再遍历一遍磁盘
-                if (_running is not null)
-                {
-                    return _running;
-                }
-
-                _running = Task.Run(() =>
-                {
-                    TavernMetrics value = Collect();
-
-                    lock (Gate)
-                    {
-                        _cached = value;
-                        _cachedAt = DateTime.UtcNow;
-                        _running = null;
-                    }
-
-                    return value;
-                });
-
-                return _running;
-            }
+            var task = Cache.GetAsync(context, force, () => Task.FromResult(Collect(context)), out bool reused);
+            RuntimeLog.Info($"perf metrics.request reused={reused}");
+            return task;
         }
 
-        private static TavernMetrics Collect()
+        private static TavernMetrics Collect(MetricsContext context)
         {
-            string installRoot = TavernInstances.Current.Path;
-
-            // 资源页看的是同一层目录：<c>default-user</c> 就在它下面。
-            // 用 ResolveDataRoot 在实例模式下会指到代码目录，角色卡数量永远读成 0。
-            string dataRoot = TavernRuntime.ResolveUserRoot();
-
+            using var trace = new PerformanceTrace("metrics.scan");
+            var (installRoot, dataRoot) = context;
             int builtin = CountBuiltinExtensions(installRoot);
             int thirdParty = CountThirdPartyExtensions(installRoot, dataRoot);
 

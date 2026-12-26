@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using AstraBrew_Launcher.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -28,7 +29,7 @@ namespace AstraBrew_Launcher.Views.Controls
         /// 登记过的元素（弱引用，不拖住已卸载的页面）。
         /// 只存元素不存 key：key 就在附加属性上，重刷时读回来即可，省得两处状态不同步。
         /// </summary>
-        private static readonly List<WeakReference<DependencyObject>> Tracked = new();
+        private static readonly ConditionalWeakTable<DependencyObject, object> Tracked = new();
 
         /// <summary>TextBlock.Text / TextBox.Header 等「纯文本」属性。</summary>
         public static readonly DependencyProperty TextProperty = DependencyProperty.RegisterAttached(
@@ -129,20 +130,8 @@ namespace AstraBrew_Launcher.Views.Controls
         {
             var alive = new List<DependencyObject>();
 
-            lock (Tracked)
-            {
-                for (int i = Tracked.Count - 1; i >= 0; i--)
-                {
-                    if (Tracked[i].TryGetTarget(out DependencyObject? target))
-                    {
-                        alive.Add(target);
-                    }
-                    else
-                    {
-                        Tracked.RemoveAt(i);
-                    }
-                }
-            }
+            // 先取快照：重刷时控件可能再登记新的元素。
+            foreach (var pair in Tracked) alive.Add(pair.Key);
 
             int count = 0;
             foreach (DependencyObject element in alive)
@@ -270,26 +259,6 @@ namespace AstraBrew_Launcher.Views.Controls
         }
 
         /// <summary>登记这个元素，换语言时才能找到它。同一元素重复登记只留一条。</summary>
-        private static void Track(DependencyObject target)
-        {
-            lock (Tracked)
-            {
-                for (int i = Tracked.Count - 1; i >= 0; i--)
-                {
-                    if (!Tracked[i].TryGetTarget(out DependencyObject? existing))
-                    {
-                        Tracked.RemoveAt(i);
-                        continue;
-                    }
-
-                    if (ReferenceEquals(existing, target))
-                    {
-                        return;
-                    }
-                }
-
-                Tracked.Add(new WeakReference<DependencyObject>(target));
-            }
-        }
+        private static void Track(DependencyObject target) => Tracked.GetValue(target, static _ => new object());
     }
 }

@@ -98,6 +98,7 @@ namespace AstraBrew_Launcher.Services
             {
                 string active = ActivePath;
                 Directory.CreateDirectory(Path.GetDirectoryName(active)!);
+                if (WouldChangeLockedPort(active)) return false;
                 File.Copy(DefaultPath, active, overwrite: false);
                 return true;
             }
@@ -126,9 +127,11 @@ namespace AstraBrew_Launcher.Services
                     string yaml = await DownloadAsync(target.Url, token).ConfigureAwait(false);
                     string tuned = ApplyLaunchDefaults(yaml);
 
-                    WriteAtomic(DefaultPath, tuned);
-
                     string active = ActivePath;
+                    if (WouldChangeLockedPort(active, tuned))
+                        return new GlobalConfigFetchResult(false, active, null, L.Get("Cfg.Port.ChangeBlocked"));
+
+                    WriteAtomic(DefaultPath, tuned);
                     Directory.CreateDirectory(Path.GetDirectoryName(active)!);
                     File.Copy(DefaultPath, active, overwrite: true);
 
@@ -175,6 +178,9 @@ namespace AstraBrew_Launcher.Services
                 try
                 {
                     string active = ActivePath;
+                    if (WouldChangeLockedPort(active))
+                        return new GlobalConfigFetchResult(false, active, null, L.Get("Cfg.Port.ChangeBlocked"), Downloaded: false);
+
                     Directory.CreateDirectory(Path.GetDirectoryName(active)!);
                     File.Copy(DefaultPath, active, overwrite: true);
                     return new GlobalConfigFetchResult(true, active, L.Get("Miss.Cfg.DefaultName"), null, Downloaded: false);
@@ -235,7 +241,20 @@ namespace AstraBrew_Launcher.Services
             && text.Contains("port:", StringComparison.Ordinal);
 
         /// <summary>用导入的内容整体覆盖全局配置（覆盖语义，不碰默认底稿）。</summary>
-        public static void OverwriteGlobal(string yaml) => WriteAtomic(ActivePath, yaml);
+        public static void OverwriteGlobal(string yaml)
+        {
+            string active = ActivePath;
+            if (WouldChangeLockedPort(active, yaml)) throw new InvalidOperationException(L.Get("Cfg.Port.ChangeBlocked"));
+            WriteAtomic(active, yaml);
+        }
+
+        private static bool WouldChangeLockedPort(string active, string? replacement = null)
+        {
+            var state = TavernRuntime.State.PortState;
+            return state.Locked && !state.AllowsReplacement(
+                File.Exists(active) ? File.ReadAllText(active) : null,
+                replacement ?? File.ReadAllText(DefaultPath));
+        }
 
         /// <summary>
         /// 把导入配置里「当前没有的项」补进全局配置；当前已有的值一律保留。
@@ -253,6 +272,8 @@ namespace AstraBrew_Launcher.Services
 
             if (result.AddedKeys > 0)
             {
+                if (!TavernRuntime.State.PortState.AllowsReplacement(current, result.Text))
+                    throw new InvalidOperationException(L.Get("Cfg.Port.ChangeBlocked"));
                 WriteAtomic(ActivePath, result.Text);
             }
 

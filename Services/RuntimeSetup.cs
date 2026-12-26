@@ -358,6 +358,7 @@ namespace AstraBrew_Launcher.Services
             }
             finally
             {
+                RuntimeProbe.Invalidate();
                 Gate.Release();
             }
         }

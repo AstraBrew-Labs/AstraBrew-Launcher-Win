@@ -479,6 +479,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!--  ==================== 页头：身份 + 保存态 + 动作 ====================  -->
@@ -1328,14 +1329,14 @@
 
                             <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
-                            <Grid Padding="18,5,18,0">
+                            <Grid Padding="18,5,18,14">
                                 <ItemsControl
                                     x:Name="EntryList"
                                     Margin="-5,0,-5,-5"
                                     ItemsSource="{x:Bind VisibleEntries}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
-                                            <panels:ColumnGrid Columns="2" />
+                                            <panels:ColumnGrid Columns="2" ExpandEntryRows="True" />
                                         </ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
@@ -1343,27 +1344,6 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </Grid>
-
-                            <!--  条目多时只铺一页：一张展开的条目卡要布局十来个输入框，全铺出来会卡  -->
-                            <Border Padding="18,0,18,10">
-                                <Grid ColumnSpacing="12">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock
-                                        x:Name="EntryPageText"
-                                        VerticalAlignment="Center"
-                                        Style="{StaticResource FieldHintTextStyle}"
-                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                    <StackPanel
-                                        x:Name="EntryPagerHost"
-                                        Grid.Column="1"
-                                        VerticalAlignment="Center"
-                                        Orientation="Horizontal"
-                                        Spacing="4" />
-                                </Grid>
-                            </Border>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -1438,30 +1418,97 @@
                             <StaticResource ResourceKey="PromptCardTemplate" />
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-
-                    <Border Padding="18,9,18,9" Style="{StaticResource CardStyle}">
-                        <Grid ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock
-                                x:Name="PresetFootText"
-                                VerticalAlignment="Center"
-                                Style="{StaticResource FieldHintTextStyle}"
-                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
- />
-                            <StackPanel
-                                x:Name="PagerHost"
-                                Grid.Column="1"
-                                Orientation="Horizontal"
-                                Spacing="4"
-                                VerticalAlignment="Center" />
-                        </Grid>
-                    </Border>
                 </StackPanel>
             </Grid>
         </ScrollViewer>
+
+        <!-- 固定在滚动区外：翻到较短的末页时，页码仍留在鼠标下方。 -->
+        <Border
+            x:Name="PagerFooter"
+            Grid.Row="3"
+            Margin="32,0,32,16"
+            Padding="14,8"
+            Style="{StaticResource CardStyle}"
+            Visibility="Collapsed">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    x:Name="PageSummary"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource FieldHintTextStyle}"
+                    TextTrimming="CharacterEllipsis" />
+                <StackPanel
+                    x:Name="PagerHost"
+                    Grid.Column="1"
+                    Background="Transparent"
+                    Orientation="Horizontal"
+                    PointerExited="Pager_Exited"
+                    PointerWheelChanged="Pager_WheelChanged"
+                    Spacing="4"
+                    Visibility="Collapsed">
+                    <Button
+                        x:Name="PreviousPage"
+                        Click="PreviousPage_Click"
+                        Style="{StaticResource SubtleIconButtonStyle}"
+                        panels:Loc.Name="Wb.Page.Previous"
+                        panels:Loc.ToolTip="Wb.Page.Previous">
+                        <FontIcon FontSize="10" Glyph="&#xE76B;" />
+                    </Button>
+                    <StackPanel x:Name="PageNumbers" Orientation="Horizontal" Spacing="4" />
+                    <Button
+                        x:Name="PagePicker"
+                        Width="Auto"
+                        MinWidth="80"
+                        Padding="8,0"
+                        Style="{StaticResource SubtleIconButtonStyle}"
+                        panels:Loc.ToolTip="Wb.Page.PickTip">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock x:Name="PageNumberText" VerticalAlignment="Center" FontSize="12" />
+                            <FontIcon FontSize="9" Glyph="&#xE70E;" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <Flyout x:Name="PageFlyout" Placement="Top" Opening="PageFlyout_Opening" Opened="PageFlyout_Opened">
+                                <Flyout.FlyoutPresenterStyle>
+                                    <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+                                        <Setter Property="Padding" Value="4" />
+                                        <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled" />
+                                        <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+                                    </Style>
+                                </Flyout.FlyoutPresenterStyle>
+                                <ListView
+                                    x:Name="PageList"
+                                    Width="144"
+                                    Height="216"
+                                    IsItemClickEnabled="True"
+                                    ItemClick="PageList_ItemClick"
+                                    ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                    SelectionMode="Single"
+                                    panels:Loc.Name="Wb.Page.PickTip">
+                                    <ListView.ItemContainerStyle>
+                                        <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                            <Setter Property="Height" Value="36" />
+                                            <Setter Property="MinHeight" Value="36" />
+                                            <Setter Property="FontSize" Value="13" />
+                                        </Style>
+                                    </ListView.ItemContainerStyle>
+                                </ListView>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button
+                        x:Name="NextPage"
+                        Click="NextPage_Click"
+                        Style="{StaticResource SubtleIconButtonStyle}"
+                        panels:Loc.Name="Wb.Page.Next"
+                        panels:Loc.ToolTip="Wb.Page.Next">
+                        <FontIcon FontSize="10" Glyph="&#xE76C;" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
 
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="WidthStates">
@@ -1476,6 +1523,7 @@
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
                         <!--  窄窗：收紧页边距，资料栏回到 320  -->
+                        <Setter Target="PagerFooter.Margin" Value="24,0,24,12" />
                         <Setter Target="PageBody.Padding" Value="24,12,24,24" />
                         <Setter Target="HeaderBar.Padding" Value="24,12,24,11" />
                         <Setter Target="ProfileColumn.Width" Value="*" />

@@ -618,14 +618,16 @@ namespace AstraBrew_Launcher.Views
             catch (Exception)
             {
                 // 读盘失败不该让整页白掉：留空状态，用户可重试
-                UpdateEmptyState();
+                if (_loaded && ReferenceEquals(_loadCts, cts)) UpdateEmptyState();
             }
             finally
             {
-                if (!cts.IsCancellationRequested)
+                if (ReferenceEquals(_loadCts, cts))
                 {
-                    LoadingRing.IsActive = false;
+                    _loadCts = null;
+                    if (_loaded) LoadingRing.IsActive = false;
                 }
+                cts.Dispose();
             }
         }
 
@@ -681,14 +683,16 @@ namespace AstraBrew_Launcher.Views
             }
             catch (Exception)
             {
-                UpdateEmptyState();
+                if (_loaded && ReferenceEquals(_loadCts, cts)) UpdateEmptyState();
             }
             finally
             {
-                if (!cts.IsCancellationRequested)
+                if (ReferenceEquals(_loadCts, cts))
                 {
-                    LoadingRing.IsActive = false;
+                    _loadCts = null;
+                    if (_loaded) LoadingRing.IsActive = false;
                 }
+                cts.Dispose();
             }
         }
 

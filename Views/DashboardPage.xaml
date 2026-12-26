@@ -259,7 +259,10 @@
                                         </StackPanel>
                                     </Button>
 
-                                    <Button x:Name="HeroStopButton" Click="Stop_Click">
+                                    <Button
+                                        x:Name="HeroStopButton"
+                                        Click="Stop_Click"
+                                        Style="{StaticResource StandardActionButtonStyle}">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <FontIcon FontSize="14" Glyph="&#xE71A;" />
                                             <TextBlock controls:Loc.Text="Dashboard.Action.Stop" />
@@ -275,10 +278,11 @@
                                         Fill="{ThemeResource DividerStrokeColorDefaultBrush}"
                                         Visibility="Collapsed" />
 
-                                    <!--  桌面模式专属：内嵌窗口被手滑关掉后，这里是主卡上的回收入口  -->
+                                    <!--  运行时突出访问入口，重启和停止使用同一个普通按钮样式  -->
                                     <Button
                                         x:Name="HeroOpenButton"
                                         Click="OpenTavern_Click"
+                                        Style="{StaticResource AccentActionButtonStyle}"
                                         controls:Loc.Name="Dashboard.A11y.OpenTavern"
                                         controls:Loc.ToolTip="Dashboard.Action.OpenTavern.ToolTip"
                                         Visibility="Collapsed">
@@ -288,6 +292,9 @@
                                         </StackPanel>
                                     </Button>
                                 </StackPanel>
+                                <TextBlock x:Name="LaunchHint" FontSize="12" TextWrapping="Wrap" MaxLines="2"
+                                    AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
+                                <HyperlinkButton x:Name="ResolveButton" Click="Resolve_Click" Padding="0,2" Visibility="Collapsed" />
                             </StackPanel>
 
                             <!--  运行时长  -->
