@@ -43,7 +43,7 @@
     <VersionPrefix>0.3.0</VersionPrefix>
 
     <!--  同一版本的迭代次数：只改这一个数，四个渠道的后缀一起动  -->
-    <ChannelIteration Condition="'$(ChannelIteration)' == ''">7</ChannelIteration>
+    <ChannelIteration Condition="'$(ChannelIteration)' == ''">8</ChannelIteration>
 
     <VersionSuffix Condition="'$(Configuration)' == 'Alpha'">Alpha.$(ChannelIteration)</VersionSuffix>
     <VersionSuffix Condition="'$(Configuration)' == 'Beta'">Beta.$(ChannelIteration)</VersionSuffix>
@@ -164,4 +164,13 @@
     <EmbeddedResource Include="Strings/zh-CN/Resources.resw" LogicalName="SettingsSearch.zh-CN.xml" WithCulture="false" />
     <EmbeddedResource Include="Strings/en-US/Resources.resw" LogicalName="SettingsSearch.en-US.xml" WithCulture="false" />
   </ItemGroup>
+  <!-- 开发构建也需要独立迁移窗口。发布包仍由 package.ps1 带版本元数据单独生成。 -->
+  <ItemGroup>
+    <UpdaterSources Include="installer\Updater\*.cs;installer\Updater\Updater.csproj;installer\Updater\app.manifest;Assets\app.ico" />
+  </ItemGroup>
+  <Target Name="BuildMigrationUpdater" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true' and '$(_IsPublishing)' != 'true' and '$(RuntimeIdentifier)' != ''"
+          Inputs="@(UpdaterSources)" Outputs="$(TargetDir)AstraBrewLauncher.Updater.exe">
+    <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\installer\Updater\Updater.csproj&quot; -c Release -r $(RuntimeIdentifier) --self-contained true -o &quot;$(IntermediateOutputPath)updater&quot; -v:q" />
+    <Copy SourceFiles="$(IntermediateOutputPath)updater\AstraBrewLauncher.Updater.exe" DestinationFolder="$(TargetDir)" />
+  </Target>
 </Project>

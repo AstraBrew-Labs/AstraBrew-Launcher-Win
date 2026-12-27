@@ -60,7 +60,7 @@ internal sealed class MiniToml
         return result;
     }
 
-    public static MiniToml LoadDefault()
+    public static MiniToml LoadDefault(string? root)
     {
         try
         {
@@ -70,7 +70,7 @@ internal sealed class MiniToml
                 return new MiniToml();
             }
 
-            string path = Path.Combine(roaming, "AstraBrew Launcher", "settings.toml");
+            string path = Path.Combine(root ?? Path.Combine(roaming, "AstraBrew Launcher"), "settings.toml");
             return File.Exists(path) ? Parse(File.ReadAllText(path)) : new MiniToml();
         }
         catch

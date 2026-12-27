@@ -7,6 +7,7 @@ internal enum UpdateMode
 {
     Portable,
     Installer,
+    Migrate,
 }
 
 /// <summary>
@@ -22,6 +23,10 @@ internal sealed partial class UpdaterArgs
     public int Pid { get; private init; }
 
     public UpdateMode Mode { get; private init; }
+
+    public string Source { get; private init; } = string.Empty;
+    public string Destination { get; private init; } = string.Empty;
+    public string Handoff { get; private init; } = string.Empty;
 
     public string Package { get; private init; } = string.Empty;
 
@@ -101,10 +106,11 @@ internal sealed partial class UpdaterArgs
         {
             "portable" => UpdateMode.Portable,
             "installer" => UpdateMode.Installer,
+            "migrate" => UpdateMode.Migrate,
             _ => (UpdateMode)(-1),
         };
 
-        if (mode is not (UpdateMode.Portable or UpdateMode.Installer))
+        if (mode is not (UpdateMode.Portable or UpdateMode.Installer or UpdateMode.Migrate))
         {
             error = $"invalid --mode '{modeText}'";
             return false;
@@ -114,7 +120,21 @@ internal sealed partial class UpdaterArgs
         string target = Get(map, "target").TrimEnd(Path.DirectorySeparatorChar);
         string exe = Get(map, "exe");
 
-        if (!TryAbsoluteFile(package, out package))
+        string source = Get(map, "source"), destination = Get(map, "destination"), handoff = Get(map, "handoff");
+        if (mode == UpdateMode.Migrate)
+        {
+            // 用其它管理员账号授权会写错 HKCU；拒绝交接，原启动器继续运行。
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            if (identity.User?.Value != Get(map, "user") || !Guid.TryParseExact(handoff, "N", out _) ||
+                !Path.IsPathFullyQualified(source) || !Path.IsPathFullyQualified(destination) ||
+                !Directory.Exists(source) || !Directory.Exists(destination) ||
+                Path.GetFullPath(source).Equals(Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase))
+            {
+                error = "invalid migration handoff, paths or user";
+                return false;
+            }
+        }
+        else if (!TryAbsoluteFile(package, out package))
         {
             error = $"package not found: '{package}'";
             return false;
@@ -175,6 +195,7 @@ internal sealed partial class UpdaterArgs
             Protocol = protocol,
             Pid = pid,
             Mode = mode,
+            Source = source, Destination = destination, Handoff = handoff,
             Package = package,
             Target = target,
             Exe = exe,

@@ -79,8 +79,8 @@ internal sealed class UpdateWindow : IProgressSink, IDisposable
     public UpdateWindow(UpdaterArgs args)
     {
         _args = args;
-        _text = Text.For(args.Chinese);
-        _theme = Theme.Load();
+        _text = Text.For(args);
+        _theme = Theme.Load(args.Mode == UpdateMode.Migrate ? args.Source : null);
         _stage = _text.WaitingExit;
         _wndProc = WindowProc;   // 委托必须被字段引用住，否则回调会打到已回收的地址上
     }

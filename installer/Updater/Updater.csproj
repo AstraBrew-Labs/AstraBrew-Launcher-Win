@@ -12,7 +12,7 @@
     · 这里只画一条进度条，用 GDI32 直绘就没有任何 NuGet 依赖，离线也能构建。
 
     这个工程不进 .sln（解决方案是 4 渠道 × 3 架构的矩阵，更新器只有一种形态），
-    由 tools\package.ps1 单独 publish 后复制进发布目录。
+    常规构建由主项目增量生成，分发包由 tools\package.ps1 带版本信息单独 publish。
   -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>

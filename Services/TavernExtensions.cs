@@ -112,15 +112,12 @@ namespace AstraBrew_Launcher.Services
 
         /// <summary>第三方扩展的写入位置：与酒馆「安装扩展」默认落点一致。</summary>
         public static string ThirdPartyRoot(TavernInstance instance) =>
+            instance.IsTauri ? TauriData.Current.GlobalExtensions :
             Path.Combine(instance.Path, "public", "scripts", "extensions", "third-party");
 
         /// <summary>酒馆自带的扩展目录。</summary>
         public static string BuiltinRoot(TavernInstance instance) =>
             Path.Combine(instance.Path, "public", "scripts", "extensions");
-
-        /// <summary>用户级扩展目录（较新版本把第三方扩展放这）。</summary>
-        public static string UserExtensionsRoot(TavernInstance instance) =>
-            Path.Combine(instance.Path, "data", "default-user", "extensions");
 
         /// <summary>
         /// 当前用户扩展的标准目录：<c>&lt;ResolveUserRoot&gt;\default-user\extensions</c>。
@@ -140,7 +137,10 @@ namespace AstraBrew_Launcher.Services
 
         /// <summary>settings.json 的位置：扩展开关、聊天设置全在这一个文件里。</summary>
         public static string SettingsPath() =>
-            Path.Combine(TavernRuntime.ResolveUserRoot(), "default-user", "settings.json");
+            Path.Combine(TavernRuntime.ResolveProfileRoot(), "default-user", "settings.json");
+
+        private static string ExtensionId(TavernInstance instance, string folder) =>
+            instance.IsTauri ? "third-party/" + folder : folder;
 
         // ==================== 读取 ====================
 
@@ -208,7 +208,7 @@ namespace AstraBrew_Launcher.Services
                         Requires = manifest.Requires,
                         Broken = !hasManifest || manifest.Failed,
                         IsGitRepo = Directory.Exists(System.IO.Path.Combine(dir, ".git")),
-                        Enabled = !disabled.Contains(folder),
+                        Enabled = !disabled.Contains(ExtensionId(instance, folder)),
                     };
 
                     result.Add(extension);
@@ -230,9 +230,7 @@ namespace AstraBrew_Launcher.Services
         /// 扩展的扫描落点与所属作用域，顺序即优先级。
         ///
         /// 全局：安装目录的 <c>third-party</c>（实例所有用户共享）；
-        /// 当前用户：实例 data 的 <c>default-user\extensions</c>、全局数据层的
-        /// <c>default-user\extensions</c>（旧启动器 GUI 迁移过来的个人扩展也在这）以及旧版
-        /// <c>&lt;ResolveUserRoot&gt;\extensions</c>；系统：安装目录自带的扩展。
+        /// 当前用户：只扫描当前模式的资源实体目录；实例模式兼容旧版扁平目录。
         /// </summary>
         private static IEnumerable<(string Root, ExtensionScope Scope, bool RequireManifest)> Roots(TavernInstance instance)
         {
@@ -249,15 +247,17 @@ namespace AstraBrew_Launcher.Services
             }
 
             Add(ThirdPartyRoot(instance), ExtensionScope.Global, false);
-            Add(UserExtensionsRoot(instance), ExtensionScope.User, false);
+            if (instance.IsTauri)
+            {
+                Add(UserScopeRoot(), ExtensionScope.User, true);
+                return roots;
+            }
             Add(UserScopeRoot(), ExtensionScope.User, false);
-            Add(System.IO.Path.Combine(TavernRuntime.ResolveUserRoot(), "extensions"), ExtensionScope.User, false);
+            if (LauncherSettings.DataLocation == DataLocationMode.CurrentInstance)
+                Add(Path.Combine(TavernRuntime.ResolveProfileRoot(), "extensions"), ExtensionScope.User, false);
             Add(BuiltinRoot(instance), ExtensionScope.System, true);
 
-            foreach (var root in roots)
-            {
-                yield return root;
-            }
+            return roots;
         }
 
         /// <summary>
@@ -326,6 +326,11 @@ namespace AstraBrew_Launcher.Services
         {
             error = null;
 
+            if (TavernInstances.IsTauri && (TavernLease.TauriRunning || TavernRuntime.State.IsBusy))
+            {
+                error = L.Get("Versions.TT.Busy");
+                return false;
+            }
             List<(TavernExtension Extension, bool Enabled)> list = changes.ToList();
             if (list.Count == 0)
             {
@@ -334,7 +339,15 @@ namespace AstraBrew_Launcher.Services
 
             try
             {
+                using var lease = TavernInstances.IsTauri ? TavernLease.Enter() : null;
                 string path = SettingsPath();
+                if (TavernInstances.IsTauri)
+                {
+                    if (TavernLease.TauriRunning) throw new IOException(L.Get("Versions.TT.Busy"));
+                    if (!File.Exists(path)) throw new IOException(L.Get("Versions.TT.InitSettings"));
+                    TauriData.Current.CheckParents(Path.GetDirectoryName(path)!);
+                    if (new FileInfo(path).LinkTarget != null) throw new IOException(L.F("Versions.TT.Conflict", path));
+                }
                 string text = File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : "{}";
 
                 List<string> names = ReadDisabledNames().ToList();
@@ -342,7 +355,8 @@ namespace AstraBrew_Launcher.Services
 
                 foreach ((TavernExtension extension, bool enabled) in list)
                 {
-                    bool disabled = names.Contains(extension.Folder, StringComparer.OrdinalIgnoreCase);
+                    string id = ExtensionId(TavernInstances.Current, extension.Folder);
+                    bool disabled = names.Contains(id, StringComparer.OrdinalIgnoreCase);
 
                     if (disabled == !enabled)
                     {
@@ -351,11 +365,11 @@ namespace AstraBrew_Launcher.Services
 
                     if (enabled)
                     {
-                        names.RemoveAll(item => string.Equals(item, extension.Folder, StringComparison.OrdinalIgnoreCase));
+                        names.RemoveAll(item => string.Equals(item, id, StringComparison.OrdinalIgnoreCase));
                     }
                     else
                     {
-                        names.Add(extension.Folder);
+                        names.Add(id);
                     }
 
                     changed = true;
@@ -486,7 +500,7 @@ namespace AstraBrew_Launcher.Services
                 return (0, 0, L.Get("ExtS.Check.NoGit"));
             }
 
-            var repos = extensions.Where(item => item.IsGitRepo && !item.Broken).ToList();
+            var repos = extensions.Where(item => item.IsThirdParty && item.IsGitRepo && !item.Broken).ToList();
             if (repos.Count == 0)
             {
                 return (0, 0, null);
@@ -494,6 +508,7 @@ namespace AstraBrew_Launcher.Services
 
             int done = 0;
             int pending = 0;
+            int failed = 0;
 
             // 并发三条：够快，又不至于把每个仓库都拉一次连接
             using var gate = new SemaphoreSlim(3);
@@ -504,15 +519,21 @@ namespace AstraBrew_Launcher.Services
 
                 try
                 {
+                    extension.HasUpdate = false;
                     string? local = await RunGitAsync(git, extension.Path, new[] { "rev-parse", "HEAD" }, TimeSpan.FromSeconds(10))
                         .ConfigureAwait(false);
 
-                    string? remote = await RunGitAsync(git, extension.Path, new[] { "ls-remote", "origin", "HEAD" }, TimeSpan.FromSeconds(25))
+                    string? branch = await RunGitAsync(git, extension.Path, ["symbolic-ref", "-q", "HEAD"], TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+                    if (branch?.StartsWith("refs/heads/", StringComparison.Ordinal) != true) { Interlocked.Increment(ref failed); return; }
+                    string? remote = await RunGitAsync(git, extension.Path, new[] { "ls-remote", "origin", branch.Trim() }, TimeSpan.FromSeconds(25))
                         .ConfigureAwait(false);
 
-                    extension.HasUpdate = local is { Length: > 0 }
-                        && remote is { Length: > 0 }
-                        && !remote.StartsWith(local, StringComparison.OrdinalIgnoreCase);
+                    if (string.IsNullOrWhiteSpace(local) || string.IsNullOrWhiteSpace(remote))
+                    {
+                        Interlocked.Increment(ref failed);
+                        return;
+                    }
+                    extension.HasUpdate = !remote.StartsWith(local.Trim(), StringComparison.OrdinalIgnoreCase);
 
                     if (extension.HasUpdate)
                     {
@@ -528,7 +549,24 @@ namespace AstraBrew_Launcher.Services
 
             await Task.WhenAll(tasks).ConfigureAwait(false);
 
-            return (repos.Count, pending, null);
+            return (repos.Count - failed, pending, failed == repos.Count ? L.Get("Versions.TT.CheckFailed") : null);
+        }
+
+        internal static async Task UpdateNativeAsync(IEnumerable<TavernExtension> pending)
+        {
+            using var lease = TavernLease.Enter();
+            if (TavernLease.TauriRunning || TavernRuntime.State.IsBusy) throw new IOException(L.Get("Versions.TT.Busy"));
+            string git = RuntimeProbe.LocateGit(LauncherSettings.Runtime) ?? throw new IOException(L.Get("ExtS.Check.NoGit"));
+            foreach (var item in pending.Where(i => i.HasUpdate && i.IsThirdParty && i.IsGitRepo && !i.Broken))
+            {
+                if (!TavernInstances.IsTauri || !PathMatch.IsSame(Path.GetDirectoryName(item.Path)!, ScopeRoot(item.Scope,TavernInstances.Current)))
+                    throw new IOException(L.F("Versions.TT.Conflict", item.Path));
+                TauriData.Current.CheckParents(item.Path);
+                var status = await RunGitAsync(git, item.Path, ["status", "--porcelain"], TimeSpan.FromSeconds(15));
+                if (status != "" || await RunGitAsync(git, item.Path, ["pull", "--ff-only", "--no-rebase"], TimeSpan.FromMinutes(3)) == null)
+                    throw new IOException(L.F("Versions.TT.UpdateFailed", item.DisplayName));
+                item.HasUpdate = false;
+            }
         }
 
         // ==================== 安装：Git ====================

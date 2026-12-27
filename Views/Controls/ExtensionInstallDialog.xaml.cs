@@ -101,8 +101,18 @@ namespace AstraBrew_Launcher.Views.Controls
             HideError();
         }
 
+        private bool MissingGit()
+        {
+            if (RuntimeProbe.LocateGit(LauncherSettings.Runtime) != null) return false;
+            ShowError(L.Get("ExtS.Install.NoGit"));
+            Hide();
+            ExtensionsPage.OfferGit();
+            return true;
+        }
+
         private async void Detect_Click(object sender, RoutedEventArgs e)
         {
+            if (MissingGit()) return;
             if (_installing || !LooksLikeRepository(UrlBox.Text))
             {
                 ShowError(L.Get("Eid.Error.NotRepo"));
@@ -284,6 +294,7 @@ namespace AstraBrew_Launcher.Views.Controls
 
             if (GitTab.IsChecked == true)
             {
+                if (MissingGit()) return;
                 if (!LooksLikeRepository(UrlBox.Text))
                 {
                     ShowError(L.Get("Eid.Error.NoRepoUrl"));

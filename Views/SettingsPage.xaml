@@ -138,7 +138,7 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
 
-                        <Border Style="{StaticResource SegmentTrackStyle}">
+                        <Border x:Name="SettingsLevels" Style="{StaticResource SegmentTrackStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="3">
                                 <RadioButton
                                     x:Name="SimpleLevelRadio"
@@ -365,7 +365,7 @@
                             <Rectangle x:Name="DividerAfterCpu" Style="{StaticResource RowDividerStyle}" />
 
                             <controls:SettingRow
-                                DescriptionKey="Settings.Row.StartMode.Description"
+                                x:Name="StartModeRow" DescriptionKey="Settings.Row.StartMode.Description"
                                 Glyph="&#xE768;"
                                 TitleKey="Settings.Row.StartMode.Title"
                                 WrapAt="620">
@@ -1264,6 +1264,20 @@
                                     x:Name="ShowCommandWindowsSwitch"
                                     Style="{StaticResource RowSwitchStyle}"
                                     Toggled="ShowCommandWindowsSwitch_Toggled" />
+                            </controls:SettingRow>
+
+                            <Rectangle Style="{StaticResource RowDividerStyle}" />
+
+                            <controls:SettingRow
+                                DescriptionKey="Settings.Row.LauncherTour.Description"
+                                Glyph="&#xE8FD;"
+                                TitleKey="Settings.Row.LauncherTour.Title"
+                                WrapAt="620">
+                                <Button
+                                    x:Name="ReplayTourButton"
+                                    Click="ReplayTour_Click"
+                                    Style="{StaticResource RowButtonStyle}"
+                                    controls:Loc.Content="Settings.Row.LauncherTour.Action" />
                             </controls:SettingRow>
                         </StackPanel>
                     </Border>

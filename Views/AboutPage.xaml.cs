@@ -60,6 +60,8 @@ namespace AstraBrew_Launcher.Views
             NoChannelRelease,
         }
 
+        internal bool TourPreview { get; init; }
+
         public AboutPage()
         {
             InitializeComponent();
@@ -77,13 +79,14 @@ namespace AstraBrew_Launcher.Views
 
             Loaded += (_, _) =>
             {
+                ActiveTavernText.Text = TavernInstances.Current.DisplayLabel;
                 FillEnvironment();
                 ApplyDocsLink();
 
                 // 页面一进来就把上次的检查结论回填（服务层有 6 小时缓存，命中时不发请求）。
                 // 启动时的静默检查与这里读的是同一份缓存，所以两处结论不会打架。
                 // 开发版不做自动回填：那就是一次白打的接口调用，手动点按钮才查。
-                if (LauncherUpdateService.AutoCheckEnabled)
+                if (!TourPreview && LauncherUpdateService.AutoCheckEnabled)
                 {
                     _ = CheckForUpdatesAsync(force: false);
                 }
@@ -100,6 +103,7 @@ namespace AstraBrew_Launcher.Views
 
         private void OnLanguageChanged(object? sender, EventArgs e)
         {
+            ActiveTavernText.Text = TavernInstances.Current.DisplayLabel;
             ApplyChannel();
             ApplyBrandLockup();
             ApplyUpdateState();
@@ -132,6 +136,7 @@ namespace AstraBrew_Launcher.Views
             VersionValue.Text = versionText;
             HeroVersionChipText.Text = versionText;
 
+            ActiveTavernText.Text = TavernInstances.Current.DisplayLabel;
             ApplyChannel();
             ApplyBrandLockup();
 

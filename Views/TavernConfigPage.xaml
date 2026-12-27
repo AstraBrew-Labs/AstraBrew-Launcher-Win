@@ -58,6 +58,31 @@
     </Page.Resources>
 
     <Grid>
+        <ScrollViewer x:Name="NativeSettings" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+            <StackPanel Style="{StaticResource PageRootStyle}">
+                <TextBlock Style="{StaticResource PageTitleTextStyle}" Text="TauriTavern" />
+                <Border Style="{StaticResource CardStyle}" Padding="18">
+                    <StackPanel Spacing="12">
+                        <TextBlock x:Name="NativeBuild" Style="{StaticResource CardTitleTextStyle}" />
+                        <TextBlock x:Name="NativeRequirements" TextWrapping="Wrap" />
+                        <StackPanel x:Name="NativeFolders" HorizontalAlignment="Left" Orientation="Horizontal" Spacing="8">
+                            <Button Click="NativeOpen_Click" Style="{StaticResource AccentActionButtonStyle}" panels:Loc.Content="Dashboard.Action.OpenTavern.Label" />
+                            <Button Click="NativeData_Click" panels:Loc.Content="Dashboard.Action.DataFolder.Label" />
+                            <Button Click="NativeLog_Click" panels:Loc.Content="Versions.TT.Logs" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardStyle}" Padding="18">
+                    <StackPanel Spacing="12">
+                        <TextBlock x:Name="NativeMode" Style="{StaticResource CardTitleTextStyle}" />
+                        <TextBlock x:Name="NativeInfo" TextWrapping="Wrap" />
+                        <TextBlock x:Name="NativePaths" TextWrapping="Wrap" IsTextSelectionEnabled="True" Style="{StaticResource MonoTextStyle}" />
+                        <Button x:Name="NativeLocation" Click="NativeSettings_Click" panels:Loc.Content="Settings.Row.DataLocation.Title" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+        <Grid x:Name="ServerSettings">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Style="{StaticResource PageRootStyle}">
 
@@ -2259,5 +2284,6 @@
                 </StackPanel>
             </Border>
         </Border>
+        </Grid>
     </Grid>
 </Page>

@@ -27,9 +27,9 @@ internal readonly record struct ThemeColors(
 /// </summary>
 internal static class Theme
 {
-    public static ThemeColors Load()
+    public static ThemeColors Load(string? root)
     {
-        MiniToml toml = MiniToml.LoadDefault();
+        MiniToml toml = MiniToml.LoadDefault(root);
 
         string theme = (toml.String("ui", "theme") ?? "system").ToLowerInvariant();
 

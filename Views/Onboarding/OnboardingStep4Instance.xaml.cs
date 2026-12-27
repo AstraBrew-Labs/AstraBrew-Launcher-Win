@@ -62,7 +62,7 @@ namespace AstraBrew_Launcher.Views.Onboarding
 
             // 已经有一个能跑的实例（例如用户之前装过），直接算完成
             TavernInstances.ReloadBuiltin();
-            _enabled = TavernInstances.Current.IsInstalled && TavernInstances.Current.DepsReady;
+            _enabled = !TavernInstances.IsTauri && TavernInstances.Current.IsInstalled && TavernInstances.Current.DepsReady;
             RenderLocals();
             RefreshBuiltinActions();
             RaiseState();
@@ -491,7 +491,7 @@ namespace AstraBrew_Launcher.Views.Onboarding
         {
             TavernInstance current = TavernInstances.Current;
 
-            return current.Kind == TavernInstanceKind.Builtin
+            return !current.IsTauri && current.Kind == TavernInstanceKind.Builtin
                 && current.IsInstalled
                 && current.DepsReady;
         }

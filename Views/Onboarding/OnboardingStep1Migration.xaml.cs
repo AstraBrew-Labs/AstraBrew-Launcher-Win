@@ -19,7 +19,7 @@ namespace AstraBrew_Launcher.Views.Onboarding
     /// <summary>
     /// 第 1 步：数据迁移。
     ///
-    /// 两条来源并列——「另一个酒馆启动器的数据」和「本启动器旧版本的数据」——
+    /// 仅检查当前路线的数据来源：独立版 TauriTavern，或 ST 的另外两种来源，
     /// 各自先**预演**（只读）再让用户确认，确认前磁盘状态完全不变。
     /// 不迁移也可以直接下一步：这一步永远是「可选加分项」，不是门槛。
     /// </summary>
@@ -33,7 +33,9 @@ namespace AstraBrew_Launcher.Views.Onboarding
         private MigrationPlan? _guiPlan;
 
         private MigrationPlan? _legacyPlan;
-
+        private TauriMigration.Preview? _tauriPreview;
+        internal bool IsTauri { get; set; }
+        internal bool ImportedProfile { get; private set; }
         private CancellationTokenSource? _cts;
 
         private bool _busy;
@@ -58,9 +60,10 @@ namespace AstraBrew_Launcher.Views.Onboarding
             _cts?.Dispose();
             _cts = CancellationTokenSource.CreateLinkedTokenSource(token);
 
+            ShowPanel();
+            if (IsTauri) return ImportedProfile ? Task.CompletedTask : ScanTauriAsync(_cts.Token);
             RefreshGui();
             RefreshLegacy();
-
             return Task.CompletedTask;
         }
 
@@ -76,7 +79,11 @@ namespace AstraBrew_Launcher.Views.Onboarding
             _busy = false;
 
             SourcePicker.SelectedIndex = 0;
-            ShowPanel(gui: true);
+            ImportedProfile = false;
+            _tauriPreview = null;
+            TauriRescan.Visibility = Visibility.Visible;
+            TauriPreview.Visibility = TauriImport.Visibility = TauriProgress.Visibility = Visibility.Collapsed;
+            ShowPanel();
 
             GuiSummaryText.Visibility = Visibility.Collapsed;
             GuiListCard.Visibility = Visibility.Collapsed;
@@ -102,6 +109,7 @@ namespace AstraBrew_Launcher.Views.Onboarding
         private void SetBusy(bool busy)
         {
             _busy = busy;
+            SourcePicker.IsEnabled = TauriRescan.IsEnabled = TauriImport.IsEnabled = !busy;
             RaiseState();
         }
 
@@ -109,13 +117,115 @@ namespace AstraBrew_Launcher.Views.Onboarding
 
         private void SourcePicker_SelectionChanged(object sender, EventArgs e)
         {
-            ShowPanel(gui: SourcePicker.SelectedIndex == 0);
+            ShowPanel();
         }
 
-        private void ShowPanel(bool gui)
+        private void ShowPanel()
         {
-            GuiPanel.Visibility = gui ? Visibility.Visible : Visibility.Collapsed;
-            LegacyPanel.Visibility = gui ? Visibility.Collapsed : Visibility.Visible;
+            SourcePicker.Visibility = IsTauri ? Visibility.Collapsed : Visibility.Visible;
+            GuiPanel.Visibility = !IsTauri && SourcePicker.SelectedIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
+            LegacyPanel.Visibility = !IsTauri && SourcePicker.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
+            TauriPanel.Visibility = IsTauri ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private async void TauriRescan_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_busy && _cts != null) await ScanTauriAsync(_cts.Token);
+        }
+
+        private void TauriFiles_Expanding(Expander sender, ExpanderExpandingEventArgs args)
+        {
+            if (_tauriPreview is not { } preview || TauriFileRows.Children.Count > 0) return;
+            foreach (var file in preview.Files.Take(MaxRows))
+                TauriFileRows.Children.Add(BuildFileRow(new MigrationEntry(file.Relative, file.Length, FileAction.New)));
+            if (preview.Files.Length > MaxRows)
+                TauriFileRows.Children.Add(new TextBlock { Text = L.F("Setup.S1.Gui.MoreRows", preview.Files.Length - MaxRows) });
+        }
+
+        private async Task ScanTauriAsync(CancellationToken token)
+        {
+            var migration = TauriMigration.Current;
+            _tauriPreview = null;
+            TauriFiles.IsExpanded = false;
+            TauriFileRows.Children.Clear();
+            TauriStatus.Text = L.Get("Setup.S1.Gui.Searching");
+            SetMeta(TauriSource, migration.Source);
+            TauriPreview.Visibility = TauriImport.Visibility = Visibility.Collapsed;
+            TauriRescan.IsEnabled = false;
+            try
+            {
+                var preview = await Task.Run(() => migration.Scan(token), token);
+                if (token.IsCancellationRequested) return;
+                if (preview == null)
+                {
+                    TauriStatus.Text = L.Get("Setup.S1.TT.Empty");
+                    return;
+                }
+                _tauriPreview = preview;
+                TauriStatus.Text = L.Get("Setup.S1.TT.Found");
+                TauriSummary.Text = L.F("Setup.S1.TT.Summary", preview.Files.Length, FormatSize(preview.Bytes));
+                SetMeta(TauriTarget, migration.Target);
+                TauriReplace.Visibility = preview.Replace ? Visibility.Visible : Visibility.Collapsed;
+                TauriPreview.Visibility = TauriImport.Visibility = Visibility.Visible;
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception e) { if (!token.IsCancellationRequested) TauriStatus.Text = e.Message; }
+            finally { if (!token.IsCancellationRequested) TauriRescan.IsEnabled = !_busy; }
+        }
+
+        private async void TauriImport_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy || _tauriPreview == null || _cts == null) return;
+            var token = _cts.Token;
+            var migration = TauriMigration.Current;
+            SetBusy(true);
+            try
+            {
+                // The standalone app may have flushed settings while exiting after the first scan.
+                migration.CheckIdle();
+                await ScanTauriAsync(token);
+                if (token.IsCancellationRequested || _tauriPreview is not { } preview) return;
+                var dialog = new ContentDialog
+                {
+                    XamlRoot = XamlRoot,
+                    Title = L.Get("Setup.S1.TT.Found"),
+                    Content = L.F(preview.Replace ? "Setup.S1.TT.ConfirmReplace" : "Setup.S1.TT.Confirm",
+                        migration.Source, migration.Target),
+                    PrimaryButtonText = L.Get("Setup.S1.TT.Action"),
+                    CloseButtonText = L.Get("Setup.S1.Confirm.Overwrite.Close"),
+                    DefaultButton = ContentDialogButton.Close
+                };
+                dialog.Resources["ControlCornerRadius"] = new CornerRadius(8);
+                if (await dialog.ShowAsync() != ContentDialogResult.Primary || token.IsCancellationRequested) return;
+                TauriProgress.Maximum = preview.Files.Length;
+                TauriProgress.Value = 0;
+                TauriProgress.Visibility = Visibility.Visible;
+                TauriStatus.Text = L.Get("Setup.S1.TT.Copying");
+                var progress = new Progress<int>(done => TauriProgress.Value = done);
+                string? backup = await Task.Run(() => migration.Import(preview, progress, token), token);
+                LauncherSettings.SetTauriLocation(DataLocationMode.CurrentInstance);
+                SettingsStore.SaveNow();
+                LibraryCache.Invalidate();
+                TavernMetricsService.Invalidate();
+                ImportedProfile = true;
+                TauriRescan.Visibility = Visibility.Collapsed;
+                _tauriPreview = null;
+                TauriPreview.Visibility = TauriImport.Visibility = Visibility.Collapsed;
+                TauriStatus.Text = L.Get("Setup.S1.TT.Done");
+                SetMeta(TauriSource, backup == null ? migration.Target : L.F("Setup.S1.TT.Backup", backup));
+                AppNotify.Success("TauriTavern", TauriStatus.Text);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                TauriStatus.Text = ex.Message;
+                AppNotify.Error(L.Get("Setup.S1.Notify.MoveFailed.Title"), ex.Message);
+            }
+            finally
+            {
+                TauriProgress.Visibility = Visibility.Collapsed;
+                SetBusy(false);
+            }
         }
 
         // ==================== GUI 迁移 ====================
@@ -354,7 +464,7 @@ namespace AstraBrew_Launcher.Views.Onboarding
                 if (result.Success)
                 {
                     // 数据搬到了全局目录；仍留在「跟随实例」模式等于白搬
-                    LauncherSettings.SetDataLocation(DataLocationMode.Global);
+                    LauncherSettings.SetSillyLocation(DataLocationMode.Global);
 
                     GuiProgressBar.Value = 100;
                     GuiProgressText.Text = L.Get("Setup.S1.Progress.Done");

@@ -226,7 +226,7 @@
                                         Style="{StaticResource MonoTextStyle}"
                                         Text="http://127.0.0.1:8000" />
                                     <Button
-                                        Click="CopyEndpoint_Click"
+                                        x:Name="EndpointCopy" Click="CopyEndpoint_Click"
                                         Style="{StaticResource SubtleIconButtonStyle}"
                                         controls:Loc.Name="Dashboard.A11y.CopyEndpoint"
                                         controls:Loc.ToolTip="Dashboard.Action.CopyEndpoint.ToolTip">
@@ -243,6 +243,8 @@
 
                                 <!--  主操作：左边启停，竖线右边是「访问酒馆」（服务在跑时才有）  -->
                                 <StackPanel
+                                    x:Name="ServiceActions"
+                                    HorizontalAlignment="Left"
                                     Margin="0,2,0,0"
                                     Orientation="Horizontal"
                                     Spacing="8">
@@ -363,7 +365,7 @@
                                     Text="—" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Spacing="1">
-                                <TextBlock Style="{StaticResource MetricLabelTextStyle}" controls:Loc.Text="Dashboard.Metric.Requests.Label" />
+                                <TextBlock Style="{StaticResource MetricLabelTextStyle}" x:Name="RequestsLabel" controls:Loc.Text="Dashboard.Metric.Requests.Label" />
                                 <TextBlock
                                     x:Name="RequestsValue"
                                     Style="{StaticResource CardTitleTextStyle}"
@@ -605,7 +607,7 @@
                         <StackPanel Spacing="8">
                             <TextBlock Style="{StaticResource FieldLabelTextStyle}" controls:Loc.Text="Dashboard.Field.Mode" />
 
-                            <Grid ColumnSpacing="10">
+                            <Grid x:Name="ModeChoices" ColumnSpacing="10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
@@ -733,11 +735,11 @@
                                     <TextBlock
                                         VerticalAlignment="Center"
                                         Style="{StaticResource CellTextStyle}"
-                                        controls:Loc.Text="Dashboard.Mode.Desktop.Title" />
+                                        x:Name="DesktopTitle" controls:Loc.Text="Dashboard.Mode.Desktop.Title" />
                                 </StackPanel>
                                 <TextBlock
                                     Style="{StaticResource FootnoteTextStyle}"
-                                    controls:Loc.Text="Dashboard.Mode.Desktop.Hint"
+                                    x:Name="DesktopHint" controls:Loc.Text="Dashboard.Mode.Desktop.Hint"
                                     TextWrapping="Wrap" />
                             </StackPanel>
 
@@ -949,8 +951,8 @@
                                     Grid.Column="1"
                                     VerticalAlignment="Center"
                                     Spacing="0">
-                                    <TextBlock Style="{StaticResource CellTitleTextStyle}" controls:Loc.Text="Dashboard.Action.CopyEndpoint.Label" />
-                                    <TextBlock Style="{StaticResource FootnoteTextStyle}" controls:Loc.Text="Dashboard.Action.CopyEndpoint.Hint" />
+                                    <TextBlock Style="{StaticResource CellTitleTextStyle}" x:Name="Qa5Label" controls:Loc.Text="Dashboard.Action.CopyEndpoint.Label" />
+                                    <TextBlock Style="{StaticResource FootnoteTextStyle}" x:Name="Qa5Hint" controls:Loc.Text="Dashboard.Action.CopyEndpoint.Hint" />
                                 </StackPanel>
                             </Grid>
                         </Button>

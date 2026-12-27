@@ -475,7 +475,7 @@ namespace AstraBrew_Launcher.Views
                 ? "Settings.Group.Basics.Hint.Simple"
                 : "Settings.Group.Basics.Hint.Advanced");
 
-            RuntimeSectionHint.Text = L.Get(simple
+            RuntimeSectionHint.Text = L.Get(TavernInstances.IsTauri ? TauriData.DesktopHint : simple
                 ? "Settings.Group.Runtime.Hint.Simple"
                 : "Settings.Group.Runtime.Hint.Advanced");
 
@@ -492,8 +492,8 @@ namespace AstraBrew_Launcher.Views
             // 基础：留开机自启、启动方式、关窗停服与资源目录
             SetShown(CpuRow, !simple);
             SetShown(DividerAfterCpu, !simple);
-            SetShown(DividerBeforeDataLocation, !simple);
-            SetShown(DataLocationRow, !simple);
+            SetShown(DividerBeforeDataLocation, !simple || TavernInstances.IsTauri);
+            SetShown(DataLocationRow, !simple || TavernInstances.IsTauri);
             SetShown(DividerBeforeDataDir, !simple);
             SetShown(DefaultDataDirRow, !simple);
 
@@ -522,20 +522,24 @@ namespace AstraBrew_Launcher.Views
         {
             var simple = LauncherSettings.IsSimpleLevel;
 
-            DesktopRows.Visibility = LauncherSettings.StartMode == QuickStartMode.Desktop
+            bool native = TavernInstances.IsTauri;
+            StartModePicker.Visibility = native ? Visibility.Collapsed : Visibility.Visible;
+            StartModeRow.DescriptionKey = native ? TauriData.DesktopHint : "Settings.Row.StartMode.Description";
+            KeepRunningRow.DescriptionKey = native ? "Versions.TT.Background" : "Settings.Row.KeepRunning.Description";
+            DesktopRows.Visibility = !native && LauncherSettings.StartMode == QuickStartMode.Desktop
                 ? Visibility.Visible
                 : Visibility.Collapsed;
 
             // 「服务器模式」就是启动方式的一种，没有第二个开关：
             // 启动方式选到它，服务范围、后台常驻这些子行才展开。
             // 小白版也要给——选了服务器模式却拿不到「服务范围」，等于把人锁在局域网里没法改。
-            bool server = LauncherSettings.StartMode == QuickStartMode.Server;
+            bool server = !native && LauncherSettings.StartMode == QuickStartMode.Server;
 
             // 没有 config.yaml 时不允许改「默认启动方式」：
             // 模式本身只写 settings.toml，但服务器模式会顺手往配置里写白名单，
             // 文件不在就什么也没写进去，用户却以为网络已经放行了。
             // 判据与仪表盘那三张模式卡保持同一套（GlobalTavernConfig.HasGlobalConfig）。
-            bool modeEditable = GlobalTavernConfig.HasGlobalConfig;
+            bool modeEditable = !native && GlobalTavernConfig.HasGlobalConfig;
             StartModePicker.IsEnabled = modeEditable;
             StartModePicker.Opacity = modeEditable ? 1 : 0.45;
             ToolTipService.SetToolTip(
@@ -571,12 +575,12 @@ namespace AstraBrew_Launcher.Views
 
             // 判据就是 Pm2Service.IsAvailable（纯文件检查，不起进程，可以每次刷新都问）。
             // 界面必须和运行时问同一个问题，否则又会回到「界面能开、运行时却不用」的老 bug。
-            bool pm2Available = Pm2Service.IsAvailable;
+            bool pm2Available = native || Pm2Service.IsAvailable;
 
             // 「关闭启动器后继续运行」只在服务器模式下露面：普通 / 桌面模式里它恒为关，
             // 摆在界面上既没作用、又让人以为普通模式也能后台常驻
-            SetShown(DividerBeforeKeepRunning, server);
-            SetShown(KeepRunningRow, server);
+            SetShown(DividerBeforeKeepRunning, server || native);
+            SetShown(KeepRunningRow, server || native);
 
             BackgroundSwitch.IsEnabled = pm2Available;
             BackgroundSwitch.Opacity = pm2Available ? 1 : 0.45;
@@ -635,8 +639,17 @@ namespace AstraBrew_Launcher.Views
             }
         }
 
+        internal bool TourPreview { get; init; }
+
         private async void OnPageLoaded(object sender, RoutedEventArgs e)
         {
+            if (TourPreview)
+            {
+                // 预览不走 Frame.OnNavigatedTo，也不执行 Git 全局配置同步。
+                LoadStateToUi();
+                UpdateSaveState();
+                return;
+            }
             LauncherSettings.Changed += OnSettingsChanged;
             SettingsStore.Saved += OnSettingsSaved;
             SettingsStore.SaveFailed += OnSettingsSaved;
@@ -737,7 +750,7 @@ namespace AstraBrew_Launcher.Views
             Pm2InstallLabel.Text = L.Get(env?.Pm2 is null ? "Common.Install" : "Common.Reinstall");
             Pm2NoteText.Visibility = pm2Blocked && !isSystem ? Visibility.Visible : Visibility.Collapsed;
 
-            ApplyDependency(WebView2VersionText, WebView2InstallButton, null, env?.WebView2, probed, !isSystem);
+            ApplyDependency(WebView2VersionText, WebView2InstallButton, null, env?.WebView2, probed, true);
 
             GitRow.Description = L.Get(isSystem
                 ? "Settings.Row.Git.Description.System"
@@ -781,11 +794,11 @@ namespace AstraBrew_Launcher.Views
             if (env is null)
             {
                 // 还没探测完：既不说正常也不说缺失，避免先闪一下假的结论
-                RuntimeStateText.Text = L.Get("Settings.Runtime.State.Pending");
+                RuntimeStateText.Text = L.Get(TourPreview ? "Setup.Tour.Preview.Label" : "Settings.Runtime.State.Pending");
                 RuntimeStateText.Foreground = Tertiary();
                 RuntimeStatePill.Background = Tint(0x8A, 0x8A, 0x8A);
                 RepairRuntimeButton.Visibility = Visibility.Collapsed;
-                RuntimeSummaryRow.Description = L.Get("Settings.Runtime.Summary.Pending");
+                RuntimeSummaryRow.Description = L.Get(TavernInstances.IsTauri ? TauriData.DesktopHint : "Settings.Runtime.Summary.Pending");
                 return;
             }
 
@@ -796,7 +809,7 @@ namespace AstraBrew_Launcher.Views
                 RuntimeStateText.Foreground = Success();
                 RuntimeStatePill.Background = Tint(0x16, 0xA3, 0x4A);
                 RepairRuntimeButton.Visibility = Visibility.Collapsed;
-                RuntimeSummaryRow.Description = L.Get("Settings.Runtime.Summary.Ready");
+                RuntimeSummaryRow.Description = L.Get(TavernInstances.IsTauri ? TauriData.DesktopHint : "Settings.Runtime.Summary.Ready");
                 return;
             }
 
@@ -807,9 +820,15 @@ namespace AstraBrew_Launcher.Views
             // 「修复」只往内置目录里装：系统环境的 Git / Node.js 动的是用户的 PATH，
             // 启动器不该插手。系统环境缺组件时给出去哪装的说明，不给一个点了没反应的按钮。
             var builtin = LauncherSettings.Runtime == RuntimeSource.Builtin;
-            RepairRuntimeButton.Visibility = builtin ? Visibility.Visible : Visibility.Collapsed;
+            RepairRuntimeButton.Visibility = builtin || TavernInstances.IsTauri ? Visibility.Visible : Visibility.Collapsed;
             // 组件名用中文顿号拼在句子里，英文下面用逗号：整句交给资源，避免语序错位
             string list = string.Join(L.IsEnglish ? ", " : "、", missing);
+            if (TavernInstances.IsTauri && TauriTavernInstaller.Development != null)
+            {
+                RuntimeSummaryRow.Description = L.F("Versions.TT.Dev.Missing", list);
+                RepairRuntimeButton.Visibility = env.WebView2 == null ? Visibility.Visible : Visibility.Collapsed;
+                return;
+            }
             RuntimeSummaryRow.Description = L.F(
                 builtin
                     ? "Settings.Runtime.Summary.MissingBuiltin"
@@ -822,15 +841,18 @@ namespace AstraBrew_Launcher.Views
         {
             var missing = new List<string>();
 
-            if (env.Git is null)
+            if (!TavernInstances.IsTauri && env.Git is null)
             {
                 missing.Add("Git");
             }
 
-            if (env.Node is null)
+            if (!TavernInstances.IsTauri && env.Node is null)
             {
                 missing.Add("Node.js");
             }
+
+            if (TavernInstances.IsTauri && TauriTavernInstaller.Development != null)
+                missing.AddRange(TauriDevelopment.MissingTools());
 
             if (env.WebView2 is null)
             {
@@ -887,8 +909,10 @@ namespace AstraBrew_Launcher.Views
             var channel = LauncherSettings.Channel;
             var accelerated = LauncherSettings.GithubAcceleration;
 
-            ChannelRow.Description = LauncherSettings.ChannelHint(channel);
-            ChannelUrlText.Text = LauncherSettings.SourceUrl;
+            bool mirror = TavernInstances.IsTauri && TavernSource.PreferTauriMirror;
+            ChannelRow.Description = mirror ? L.Get("Versions.TT.Dev.Mirror") : LauncherSettings.ChannelHint(channel);
+            ChannelUrlText.Text = !TavernInstances.IsTauri ? LauncherSettings.SourceUrl : mirror
+                ? TavernSource.TauriGitCode : GithubAccel.Apply(TavernSource.TauriGithub);
 
             // 加速行常显：它是全应用的总开关，作用于所有 GitHub 链接，
             // 与当前选的是镜像还是直连无关；收起只会让人以为选镜像时加速就失效了
@@ -1195,7 +1219,7 @@ namespace AstraBrew_Launcher.Views
             }
 
             // 控件已经灰了，这里再兜一层：键盘、程序化赋值、以及「灰之前就点下去」的竞态
-            if (!GlobalTavernConfig.HasGlobalConfig)
+            if (TavernInstances.IsTauri || !GlobalTavernConfig.HasGlobalConfig)
             {
                 SyncExternalChoices();
                 return;
@@ -1257,7 +1281,7 @@ namespace AstraBrew_Launcher.Views
             }
 
             // 与启动方式同一条规则：没有配置就不允许改绑定范围（控件已灰，这里兜底）
-            if (!GlobalTavernConfig.HasGlobalConfig)
+            if (TavernInstances.IsTauri || !GlobalTavernConfig.HasGlobalConfig)
             {
                 SyncExternalChoices();
                 return;
@@ -1280,7 +1304,8 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
-            LauncherSettings.SetBackgroundChoice(BackgroundSwitch.IsOn);
+            if (TavernInstances.IsTauri) LauncherSettings.SetTauriBackground(BackgroundSwitch.IsOn);
+            else LauncherSettings.SetBackgroundChoice(BackgroundSwitch.IsOn);
             MarkDirty();
         }
 
@@ -1291,6 +1316,12 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
+            if (TavernRuntime.State.IsBusy || TavernRuntime.IsRunning || TavernLease.TauriRunning)
+            {
+                SyncExternalChoices();
+                AppNotify.Warning("AstraBrew",L.Get("Versions.TT.Busy"));
+                return;
+            }
             LauncherSettings.SetDataLocation((DataLocationMode)DataLocationPicker.SelectedIndex);
             MarkDirty();
         }
@@ -1559,6 +1590,10 @@ namespace AstraBrew_Launcher.Views
 
         // ==================== 开发调试 ====================
 
+        internal void FocusReplayTourButton() => ReplayTourButton.Focus(FocusState.Programmatic);
+
+        private void ReplayTour_Click(object sender, RoutedEventArgs e) => App.MainWindow?.ShowLauncherTour();
+
         private void ShowCommandWindowsSwitch_Toggled(object sender, RoutedEventArgs e)
         {
             if (_sync)
@@ -1634,10 +1669,10 @@ namespace AstraBrew_Launcher.Views
             await InstallCaddyAsync();
 
         private async void InstallPm2_Click(object sender, RoutedEventArgs e) =>
-            await InstallAsync("PM2", "6.0.5", "Pm2");
+            await InstallPm2Async();
 
         private async void InstallWebView2_Click(object sender, RoutedEventArgs e) =>
-            await InstallAsync(L.Get("Setp.WebView2Name"), "Evergreen Standalone", "WebView2");
+            await InstallWebViewAsync();
 
         /// <summary>
         /// 小白版的「修复」：把缺失的必要组件逐个补齐。
@@ -1646,6 +1681,7 @@ namespace AstraBrew_Launcher.Views
         /// </summary>
         private async void RepairRuntime_Click(object sender, RoutedEventArgs e)
         {
+            if (TavernInstances.IsTauri) { await InstallWebViewAsync(); return; }
             // 内置环境：与引导里的「一次装齐」走同一套多任务弹窗，
             // 缺几样就在同一个窗口里排几行，而不是一个个弹、每装完一个再弹一次。
             if (LauncherSettings.Runtime == RuntimeSource.Builtin)
@@ -1706,7 +1742,7 @@ namespace AstraBrew_Launcher.Views
 
                 if (CurrentEnvironment?.WebView2 is null)
                 {
-                    await InstallAsync(L.Get("Setp.WebView2Name"), "Evergreen Standalone", "WebView2");
+                    await InstallWebViewAsync();
                 }
 
                 await RefreshEnvironmentAsync(force: true);
@@ -1853,7 +1889,7 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
-            string? picked = await PickFolderAsync(L.Get("Settings.Row.DataDir.PickTitle"));
+            string? picked = await PickFolderAsync(L.Get("Settings.Row.DataDir.PickTitle"), explorerStyle: true);
             if (string.IsNullOrWhiteSpace(picked))
             {
                 return;
@@ -1894,8 +1930,8 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
-            // 旧目录有数据、新目录也已经有东西：搬过去会覆盖/冲突，先让用户选空目录
-            if (DataDirMigration.HasEntries(oldRoot) && DataDirMigration.HasEntries(newRoot))
+            // 只允许空目标，不合并、覆盖现有文件。
+            if (DataDirMigration.HasEntries(newRoot))
             {
                 AppNotify.Warning(
                     L.Get("DataDir.Notify.NotEmpty.Title"),
@@ -1912,341 +1948,34 @@ namespace AstraBrew_Launcher.Views
             UpdateDataDirGuard();
             try
             {
-                // 目标位置需要管理员权限时以 UAC 拉起无界面助手搬文件（主进程不退出，轮询进度）；
-                // 有写权限就在后台线程直接搬，进度弹窗实时刷新。
-                await MigrateDataDirAsync(oldRoot, newRoot);
+                await Task.Run(async () =>
+                {
+                    DataDirMigration.Validate(oldRoot, newRoot);
+                    using var lease = TavernLease.Enter();
+                    TavernLease.CheckIdle();
+                    // 不让提权进程执行数据目录里的 Node 或脚本。
+                    await Pm2Service.ReleaseForDataMoveAsync().ConfigureAwait(false);
+                });
+                if (IsDataDirLocked()) throw new IOException(L.Get("DataDir.Notify.Running.Body"));
+                SettingsStore.SaveNow();
+                if (SettingsStore.LastSaveFailed) throw new IOException(L.Get("Settings.Save.Failed"));
+                if (await DataMoveSession.HandOffAsync(oldRoot, newRoot))
+                {
+                    // 正常关窗，刷完设置、释放日志和监听器。更新器会等待整个进程退出。
+                    App.MainWindow?.Close();
+                    return;
+                }
+                AppNotify.Warning(L.Get("DataDir.Notify.Canceled.Title"), L.Get("DataDir.Notify.Canceled.Body"));
+            }
+            catch (Exception ex)
+            {
+                RuntimeLog.Warn($"data move handoff failed: {ex.Message}");
+                if (App.MainWindow is { IsClosing: false }) await ShowDataDirErrorAsync(ex.Message);
             }
             finally
             {
                 _changingDataDir = false;
-                UpdateDataDirGuard();
-            }
-        }
-
-        /// <summary>一次迁移的结果分类：成功 / UAC 取消 / 失败（已回滚）/ 数据已搬但注册表写不进。</summary>
-        private sealed record DataDirMoveResult(string Kind, string? Detail);
-
-        /// <summary>
-        /// 显示进度弹窗并在其中完成整条迁移链路：暂停落盘 → 搬数据 → 写注册表 → 恢复并刷新界面。
-        /// 启动器全程不退出；结束后按结果弹成功 / 失败 / 取消提示。
-        /// </summary>
-        private async Task MigrateDataDirAsync(string oldRoot, string newRoot)
-        {
-            bool elevate = !Elevation.IsElevated && DataDirMigration.NeedsElevation(newRoot);
-
-            var accent = Color.FromArgb(0xFF, 0x2B, 0x88, 0xD8);
-            var (dialog, body, footer) = CreateShell(
-                "\uE8B7",
-                accent,
-                L.Get("DataDir.Progress.Title"),
-                L.Get("DataDir.Progress.Subtitle"),
-                560);
-            footer.Visibility = Visibility.Collapsed;
-
-            // 迁移中不许用 Esc / 关窗把进度弹窗关掉：搬一半停住会把数据留在两个位置
-            dialog.KeyboardAccelerators.Clear();
-            bool moveFinished = false;
-            dialog.Closing += (_, args) => args.Cancel = !moveFinished;
-
-            var phaseText = new TextBlock
-            {
-                Text = L.Get("DataDir.Progress.Preparing"),
-                FontSize = 13,
-                FontWeight = FontWeights.SemiBold,
-                VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-            };
-
-            var percentText = new TextBlock
-            {
-                Text = "0%",
-                FontSize = 12,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = Secondary(),
-            };
-
-            var head = new Grid();
-            head.Children.Add(phaseText);
-            head.Children.Add(percentText);
-
-            var bar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 4, Value = 0 };
-
-            void ApplyProgress(MoveProgress progress)
-            {
-                double value = Math.Clamp(progress.Percent, 0, 100);
-                if (value > bar.Value)
-                {
-                    bar.Value = value;
-                }
-
-                percentText.Text = $"{bar.Value:0}%";
-                phaseText.Text = string.IsNullOrEmpty(progress.Item)
-                    ? L.Get("DataDir.Progress.Finishing")
-                    : L.F("DataDir.Progress.Item", progress.Item);
-            }
-
-            body.Children.Add(head);
-            body.Children.Add(bar);
-
-            // 进度弹窗没有取消按钮：搬到一半停下会把数据留在两个位置（真失败会自动回滚）
-            DataDirMoveResult? result = null;
-
-            dialog.Opened += async (_, _) =>
-            {
-                try
-                {
-                    result = await RunDataDirMoveAsync(oldRoot, newRoot, elevate, ApplyProgress);
-                }
-                catch (Exception ex)
-                {
-                    result = new DataDirMoveResult("failed", ex.Message);
-                }
-                finally
-                {
-                    moveFinished = true;
-                    dialog.Hide();
-                }
-            };
-
-            await dialog.ShowAsync();
-
-            result ??= new DataDirMoveResult("failed", L.Get("DataDir.MoveError.Generic"));
-
-            switch (result.Kind)
-            {
-                case "ok":
-                    await ShowDataDirDoneAsync(adminRequired: false);
-                    break;
-
-                case "ok-admin":
-                    // 新目录只有管理员能写：数据已搬好，但当前非提权进程写不进去，需要提权重开
-                    await ShowDataDirDoneAsync(adminRequired: true);
-                    RelaunchElevated();
-                    break;
-
-                case "canceled":
-                    AppNotify.Warning(
-                        L.Get("DataDir.Notify.Canceled.Title"),
-                        L.Get("DataDir.Notify.Canceled.Body"));
-                    break;
-
-                case "registry":
-                    AppNotify.Error(
-                        L.Get("DataDir.Notify.RegistryFail.Title"),
-                        result.Detail ?? string.Empty);
-                    break;
-
-                default:
-                    await ShowDataDirErrorAsync(result.Detail ?? L.Get("DataDir.MoveError.Generic"));
-                    break;
-            }
-        }
-
-        /// <summary>
-        /// 迁移本体（在进度弹窗打开期间执行）：
-        /// 刷盘并暂停日志与设置写入 → 搬文件（本地后台线程 / 提权助手轮询进度）→
-        /// 写注册表（失败则搬回旧位置）→ 恢复落盘、刷新路径缓存与页面显示。
-        /// </summary>
-        private async Task<DataDirMoveResult> RunDataDirMoveAsync(
-            string oldRoot,
-            string newRoot,
-            bool elevate,
-            Action<MoveProgress> report)
-        {
-            // 先把当前设置完整刷到旧位置（搬的就是这一刻的数据），再暂停所有落盘：
-            // 旧根目录里不能再有被本进程占着的日志 / 设置文件
-            SettingsStore.SaveNow();
-            SettingsStore.Suspend();
-            RuntimeLog.Suspend();
-
-            string progressFile = Path.Combine(AppPaths.TempRoot, $"data-move-{Environment.ProcessId}.progress");
-            string resultFile = Path.Combine(AppPaths.TempRoot, $"data-move-{Environment.ProcessId}.result");
-            TryDeleteFile(progressFile);
-            TryDeleteFile(resultFile);
-
-            bool moved = false;
-            bool canceled = false;
-            string? error = null;
-
-            try
-            {
-                if (elevate)
-                {
-                    Directory.CreateDirectory(AppPaths.TempRoot);
-                    var (process, uacCanceled, startError) =
-                        DataDirMigration.StartElevatedHelper(oldRoot, newRoot, progressFile, resultFile);
-
-                    if (uacCanceled)
-                    {
-                        canceled = true;
-                    }
-                    else if (process is null)
-                    {
-                        error = startError;
-                    }
-                    else
-                    {
-                        using (process)
-                        {
-                            // 助手每 80ms 左右刷新一次进度文件；这里 120ms 轮询并更新界面
-                            while (!process.HasExited)
-                            {
-                                if (DataDirMigration.ReadProgressFile(progressFile) is { } progress)
-                                {
-                                    report(progress);
-                                }
-
-                                await Task.Delay(120);
-                            }
-
-                            if (DataDirMigration.ReadProgressFile(progressFile) is { } last)
-                            {
-                                report(last);
-                            }
-
-                            if (process.ExitCode == 0)
-                            {
-                                moved = true;
-                            }
-                            else
-                            {
-                                error = ReadResultFile(resultFile);
-                            }
-                        }
-                    }
-                }
-                else
-                {
-                    // 后台线程搬，进度投递回 UI 线程
-                    await Task.Run(() => DataDirMigration.MoveContents(
-                        oldRoot,
-                        newRoot,
-                        progress => DispatcherQueue.TryEnqueue(() => report(progress))));
-                    moved = true;
-                }
-            }
-            catch (Exception ex)
-            {
-                error = ex.Message;
-            }
-            finally
-            {
-                TryDeleteFile(progressFile);
-                TryDeleteFile(resultFile);
-            }
-
-            if (!moved)
-            {
-                SettingsStore.Resume();
-                RuntimeLog.Resume();
-                return canceled
-                    ? new DataDirMoveResult("canceled", null)
-                    : new DataDirMoveResult("failed", error ?? L.Get("DataDir.MoveError.Generic"));
-            }
-
-            // 数据已在新位置：写注册表才是「生效」的那一刻；写不进去就把数据搬回旧位置
-            try
-            {
-                AppPaths.WriteRoot(newRoot);
-                RuntimeProbe.Invalidate();
-                TavernMetricsService.Invalidate();
-                LibraryCache.Invalidate();
-                LibraryWatcher.Stop();
-            }
-            catch (Exception ex)
-            {
-                try
-                {
-                    DataDirMigration.MoveContents(newRoot, oldRoot);
-                    SettingsStore.Resume();
-                    RuntimeLog.Resume();
-                    return new DataDirMoveResult("failed", ex.Message);
-                }
-                catch (Exception)
-                {
-                    // 回滚也失败：数据留在新位置，但注册表没改，只能如实提示
-                    SettingsStore.Resume();
-                    RuntimeLog.Resume();
-                    return new DataDirMoveResult(
-                        "registry",
-                        L.F("DataDir.Notify.RegistryFail.Body", newRoot, ex.Message));
-                }
-            }
-
-            // 生效：恢复落盘，让日志与设置按新的根目录重新打开
-            SettingsStore.Resume();
-            RuntimeLog.Resume();
-            RuntimeLog.Info($"data root changed: {oldRoot} -> {newRoot}");
-
-            // 依赖旧路径的缓存与界面
-            try
-            {
-                TavernSettings.ReloadFromActiveConfig();
-            }
-            catch (Exception ex)
-            {
-                RuntimeLog.Warn($"reload tavern config after data move failed: {ex.Message}");
-            }
-
-            ShowPath(DataDirPathText, AppPaths.RoamingRoot);
-            ToolTipService.SetToolTip(SavePill, L.F("Setp.SaveTip", Environment.NewLine, SettingsStore.FilePath));
-            report(new MoveProgress(100, string.Empty));
-
-            return new DataDirMoveResult(elevate ? "ok-admin" : "ok", null);
-        }
-
-        private async Task ShowDataDirDoneAsync(bool adminRequired)
-        {
-            var accent = Color.FromArgb(0xFF, 0x2B, 0x88, 0xD8);
-            var (dialog, body, footer) = CreateShell(
-                "\uE8B7",
-                accent,
-                L.Get("DataDir.Done.Title"),
-                adminRequired ? L.Get("DataDir.Done.AdminSubtitle") : L.Get("DataDir.Done.Subtitle"),
-                560);
-
-            body.Children.Add(new TextBlock
-            {
-                Text = adminRequired
-                    ? L.F("DataDir.Done.AdminBody", AppPaths.RoamingRoot)
-                    : L.F("DataDir.Done.Body", AppPaths.RoamingRoot),
-                FontSize = 13,
-                LineHeight = 20,
-                TextWrapping = TextWrapping.Wrap,
-            });
-
-            Button ok = ShellButton(
-                adminRequired ? L.Get("DataDir.Done.RestartAdmin") : L.Get("Setp.DoneButton"),
-                accent: true);
-            ok.Click += (_, _) => dialog.Hide();
-            footer.Children.Add(ok);
-
-            await dialog.ShowAsync();
-        }
-
-        /// <summary>新目录只有管理员能写：以管理员身份重新拉起启动器，本进程退出（数据已迁移完成）。</summary>
-        private static void RelaunchElevated()
-        {
-            try
-            {
-                string exePath = Environment.ProcessPath
-                    ?? Path.Combine(AppContext.BaseDirectory, "AstraBrew Launcher.exe");
-
-                Process.Start(new ProcessStartInfo(exePath)
-                {
-                    UseShellExecute = true,
-                    Verb = "runas",
-                    WorkingDirectory = AppContext.BaseDirectory,
-                });
-
-                Application.Current.Exit();
-            }
-            catch (Exception)
-            {
-                AppNotify.Warning(
-                    L.Get("DataDir.RelaunchAdmin.Failed.Title"),
-                    L.Get("DataDir.RelaunchAdmin.Failed.Body"));
+                if (App.MainWindow is { IsClosing: false }) UpdateDataDirGuard();
             }
         }
 
@@ -2272,37 +2001,6 @@ namespace AstraBrew_Launcher.Views
             footer.Children.Add(ok);
 
             await dialog.ShowAsync();
-        }
-
-        private static void TryDeleteFile(string path)
-        {
-            try
-            {
-                if (File.Exists(path))
-                {
-                    File.Delete(path);
-                }
-            }
-            catch (Exception)
-            {
-            }
-        }
-
-        private static string? ReadResultFile(string path)
-        {
-            try
-            {
-                if (File.Exists(path))
-                {
-                    string text = File.ReadAllText(path).Trim();
-                    return text.Length > 0 ? text : L.Get("DataDir.MoveError.HelperExited");
-                }
-            }
-            catch (Exception)
-            {
-            }
-
-            return L.Get("DataDir.MoveError.HelperExited");
         }
 
         private async Task<bool> ConfirmDataDirMoveAsync(string oldRoot, string newRoot)
@@ -2359,7 +2057,7 @@ namespace AstraBrew_Launcher.Views
 
         private static string Expand(string path) => AppPaths.Expand(path);
 
-        private async Task<string?> PickFolderAsync(string? title = null)
+        private async Task<string?> PickFolderAsync(string title, bool explorerStyle = false)
         {
             await Task.Yield();
 
@@ -2371,14 +2069,16 @@ namespace AstraBrew_Launcher.Views
 
             try
             {
-                return FilePicker.PickFolder(
-                    WindowNative.GetWindowHandle(App.MainWindow),
-                    title ?? L.Get("Settings.Row.DataDir.PickTitle"));
+                var owner = WindowNative.GetWindowHandle(App.MainWindow);
+                return explorerStyle
+                    ? FilePicker.PickFolderInExplorer(owner, title)
+                    : FilePicker.PickFolder(owner, title);
             }
             catch (Exception ex)
             {
                 RuntimeLog.Error(
                     $"settings.folder pick failed: {ex.GetType().Name} 0x{ex.HResult:X8} {ex.Message}");
+                if (explorerStyle) AppNotify.Error(L.Get("Res.Notify.PickerFail"), ex.Message);
                 return null;
             }
         }
@@ -2541,164 +2241,10 @@ namespace AstraBrew_Launcher.Views
 
         // ==================== 安装任务弹窗 ====================
 
-        private async Task InstallAsync(string name, string version, string field)
-        {
-            // 这三个已经接了真实安装链路（镜像 → 直连 / npm → 日志落盘），不再走下面的模拟弹窗
-            if (field == "Git")
-            {
-                await InstallGitAsync();
-                return;
-            }
-
-            if (field == "Caddy")
-            {
-                await InstallCaddyAsync();
-                return;
-            }
-
-            if (field == "Pm2")
-            {
-                await InstallPm2Async();
-                return;
-            }
-
-            var accent = Color.FromArgb(0xFF, 0x2B, 0x88, 0xD8);
-            var (dialog, body, footer) = CreateShell(
-                "\uE896",
-                accent,
-                L.F("Setp.Install.Title", name),
-                L.F("Setp.Install.Subtitle", version),
-                560);
-
-            var phaseText = new TextBlock
-            {
-                Text = L.Get("Setp.PrepareDownload"),
-                FontSize = 13,
-                FontWeight = FontWeights.SemiBold,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            var percentText = new TextBlock
-            {
-                Text = "0%",
-                FontSize = 12,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = Secondary(),
-            };
-            var progressHead = new Grid();
-            progressHead.Children.Add(phaseText);
-            progressHead.Children.Add(percentText);
-
-            var bar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 4, Value = 0 };
-
-            var logText = new TextBlock
-            {
-                FontFamily = new FontFamily("Consolas"),
-                FontSize = 11,
-                TextWrapping = TextWrapping.Wrap,
-                Foreground = Secondary(),
-            };
-            var logScroll = new ScrollViewer
-            {
-                MaxHeight = 128,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Content = logText,
-            };
-
-            body.Children.Add(progressHead);
-            body.Children.Add(bar);
-            body.Children.Add(ShellPanel(logScroll));
-
-            var close = ShellButton(L.Get("Setp.Cancel"));
-            footer.Children.Add(close);
-
-            var cancelled = new CancellationTokenSource();
-            close.Click += (_, _) =>
-            {
-                cancelled.Cancel();
-                dialog.Hide();
-            };
-
-            var lines = new List<string>();
-            var steps = new[]
-            {
-                $"GET {GithubAccel.Apply("https://github.com/")}…/{name} · 12.4 MB",
-                L.Get("Setp.Step.Verify"),
-                L.F("Setp.Step.Extract", Path.Combine(AppPaths.RoamingRoot, "lib")),
-                L.Get("Setp.Step.Register"),
-            };
-
-            // 装完三秒自动收起，和真实安装弹窗保持同一套节奏
-            var autoClose = DispatcherQueue.CreateTimer();
-            autoClose.Interval = TimeSpan.FromSeconds(3);
-            autoClose.IsRepeating = false;
-            autoClose.Tick += (_, _) =>
-            {
-                autoClose.Stop();
-                dialog.Hide();
-            };
-
-            dialog.Opened += async (_, _) =>
-            {
-                for (var i = 0; i < steps.Length; i++)
-                {
-                    if (cancelled.IsCancellationRequested)
-                    {
-                        return;
-                    }
-
-                    phaseText.Text = steps[i];
-                    lines.Add($"[{DateTime.Now:HH:mm:ss}] {steps[i]}");
-                    logText.Text = string.Join(Environment.NewLine, lines);
-                    logScroll.ChangeView(null, logScroll.ScrollableHeight, null);
-
-                    var from = i * 100.0 / steps.Length;
-                    var to = (i + 1) * 100.0 / steps.Length;
-                    for (var value = from; value <= to; value += 4)
-                    {
-                        if (cancelled.IsCancellationRequested)
-                        {
-                            return;
-                        }
-
-                        bar.Value = value;
-                        percentText.Text = $"{value:0}%";
-                        await Task.Delay(28);
-                    }
-                }
-
-                bar.Value = 100;
-                percentText.Text = "100%";
-                phaseText.Text = L.Get("Setp.Done.Redetecting");
-                logText.Text = string.Join(Environment.NewLine, lines);
-                logScroll.ChangeView(null, logScroll.ScrollableHeight, null);
-
-                // 装完不做任何「假装已安装」的写入：重新探测一次，行上显示什么由真实磁盘状态决定
-                await RefreshEnvironmentAsync(force: true);
-
-                string? detected = CurrentEnvironment?.VersionOf(field);
-                phaseText.Text = detected is null ? L.Get("Setp.Done.NotDetected") : L.Get("Setp.Done.Ok");
-                lines.Add(detected is null
-                    ? L.F("Setp.Log.NotDetected", DateTime.Now.ToString("HH:mm:ss"), name)
-                    : L.F("Setp.Log.Detected", DateTime.Now.ToString("HH:mm:ss"), name, detected));
-
-                logText.Text = string.Join(Environment.NewLine, lines);
-                logScroll.ChangeView(null, logScroll.ScrollableHeight, null);
-                close.Content = L.Get("Setp.DoneButton");
-
-                autoClose.Stop();
-                autoClose.Start();
-            };
-
-            // 关掉之后再探一次，卡片上的版本号以磁盘为准
-            dialog.Closed += async (_, _) =>
-            {
-                autoClose.Stop();
-                await RefreshEnvironmentAsync(force: true);
-            };
-
-            await dialog.ShowAsync();
-        }
+        private Task InstallWebViewAsync() => InstallDialogAsync(new InstallJob(
+            "WebView2", "Microsoft Evergreen", "\uE774", "WebView2",
+            (progress, token) => TauriTavernInstaller.RunAsync(null, progress, token),
+            detected => "WebView2 · " + detected, HasProgress: false));
 
         // ==================== 内置环境真实安装 ====================
 

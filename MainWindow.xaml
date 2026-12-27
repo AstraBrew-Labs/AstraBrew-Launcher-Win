@@ -90,7 +90,7 @@
                     Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
 
                 <!--  全局状态：当前酒馆实例的来源与版本（内置-1.19.2 / 本地-1.19.0），任何页面都可见  -->
-                <Rectangle
+                <Rectangle x:Name="InstanceDivider"
                     Width="1"
                     Height="12"
                     VerticalAlignment="Center"
@@ -139,12 +139,12 @@
                                 <FontIcon Glyph="&#xE80F;" />
                             </NavigationViewItem.Icon>
                         </NavigationViewItem>
-                        <NavigationViewItem controls:Loc.Content="Shell.Nav.Tavern.Content" Tag="tavern">
+                        <NavigationViewItem x:Name="NavTavern" controls:Loc.Content="Shell.Nav.Tavern.Content" Tag="tavern">
                             <NavigationViewItem.Icon>
                                 <FontIcon Glyph="&#xE9F5;" />
                             </NavigationViewItem.Icon>
                         </NavigationViewItem>
-                        <NavigationViewItem controls:Loc.Content="Shell.Nav.Versions.Content" Tag="versions">
+                        <NavigationViewItem x:Name="NavVersions" controls:Loc.Content="Shell.Nav.Versions.Content" Tag="versions">
                             <NavigationViewItem.Icon>
                                 <FontIcon Glyph="&#xE81C;" />
                             </NavigationViewItem.Icon>
@@ -195,7 +195,11 @@
                         </NavigationViewItem>
                     </NavigationView.FooterMenuItems>
 
-                    <Frame x:Name="ContentFrame" IsNavigationStackEnabled="False" />
+                    <Grid>
+                        <Frame x:Name="ContentFrame" IsNavigationStackEnabled="False" />
+                        <!-- 教程只替换预览层；原页面不离开视觉树，保留编辑、搜索及滚动位置。 -->
+                        <Grid x:Name="TourStage" Visibility="Collapsed" IsHitTestVisible="False" />
+                    </Grid>
                 </NavigationView>
 
                 <!--  首次启动引导：覆盖内容区（含导航栏），标题栏保持可用  -->

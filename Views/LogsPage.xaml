@@ -168,7 +168,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <StackPanel Orientation="Horizontal" Spacing="0">
+            <StackPanel x:Name="LogAreas" HorizontalAlignment="Left" Orientation="Horizontal" Spacing="0">
                 <RadioButton
                     x:Name="LauncherTab"
                     Checked="Tab_Checked"

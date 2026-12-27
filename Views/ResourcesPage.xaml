@@ -666,7 +666,7 @@
             Grid.Row="2"
             Padding="4"
             Style="{StaticResource CardStyle}">
-            <StackPanel Orientation="Horizontal" Spacing="2">
+            <StackPanel x:Name="ResourceTabs" HorizontalAlignment="Left" Orientation="Horizontal" Spacing="2">
                 <RadioButton
                     x:Name="TabCharacters"
                     Checked="Tab_Checked"

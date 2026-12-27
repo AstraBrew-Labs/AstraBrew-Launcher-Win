@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AstraBrew_Launcher.Services;
@@ -10,120 +11,116 @@ using Microsoft.UI.Xaml.Media.Animation;
 
 namespace AstraBrew_Launcher.Views
 {
-    /// <summary>
-    /// 首次启动引导（四步：数据迁移 → 检查网络 → 运行环境 → 添加实例）。
-    ///
-    /// 关键约定：
-    /// · 只在「已完成引导」标记不存在时由 MainWindow 显示；
-    /// · 写标记的时机只有两处：最后一步「完成」与任意一步「跳过引导」；
-    /// · 写标记与关闭界面都在 <see cref="Finish"/> 里完成，不会出现「界面关了但没记上」的中间态；
-    /// · 每一步是一个独立的 <see cref="IOnboardingStep"/> 面板，外壳只负责切步骤、算页脚、
-    ///   以及在离开时取消上一步还在跑的任务。
-    /// </summary>
+    /// <summary>先选内核，再进入对应的五步引导。首屏不会切换实例或探测旧数据。</summary>
     public sealed partial class OnboardingView : UserControl
     {
-        private const int TotalSteps = 5;
-
-        private static readonly (string Title, string Description)[] Steps =
-        {
-            (L.Get("Setup.Step1.Title"), L.Get("Setup.Step1.Hint")),
-
-            // 第 2 步是「装运行环境」、第 3 步才是「网络检测」：测速与源检查要用到 Git，
-            // 环境还没装时那一步的检测根本跑不起来，顺序反了会让人误以为网络有问题。
-            (L.Get("Setup.Step3.Title"), L.Get("Setup.Step3.Hint")),
-            (L.Get("Setup.Step2.Title"), L.Get("Setup.Step2.Hint")),
-            (L.Get("Setup.Step4.Title"), L.Get("Setup.Step4.Hint")),
-
-            // 实例装完不等于能跑：没有 config.yaml 酒馆起不来，所以配置单独占一步
-            (L.Get("Setup.Step5.Title"), L.Get("Setup.Step5.Hint")),
-        };
-
+        private readonly record struct Stage(IOnboardingStep Panel, string Heading, string Rail);
         private readonly OnboardingRailItem[] _rail;
-
+        private readonly Stage[] _silly;
+        private readonly Stage[] _tauri;
         private readonly IOnboardingStep[] _panels;
-
-        private int _step = 1;
-
+        private Stage[] _route = [];
+        private int _step; // 0 是欢迎页，不是已完成的步骤
         private bool _closing;
-
         private CancellationTokenSource? _stepToken;
+        private IOnboardingStep? Current => _step == 0 ? null : _route[_step - 1].Panel;
 
-        /// <summary>引导结束（标记已写入）后触发，由 MainWindow 负责把浮层收起来。</summary>
         public event EventHandler<OnboardingResult>? Finished;
 
         public OnboardingView()
         {
             InitializeComponent();
-
-            _rail = new[] { Rail1, Rail2, Rail3, Rail4, Rail5 };
-            _panels = new IOnboardingStep[] { Step1, Step3, Step2, Step4, Step5 };
-
-            foreach (IOnboardingStep panel in _panels)
+            // 以内容区实际宽度换行，兼容启动器自己的界面缩放，不修改窗口尺寸。
+            SizeChanged += (_, e) =>
             {
-                panel.StateChanged += Panel_StateChanged;
-            }
-
-            Step4.BackToRuntimeRequested += (_, _) => GoToStep(2);
+                VisualStateManager.GoToState(this, e.NewSize.Width < 820 ? "Compact" : "Wide", false);
+                VisualStateManager.GoToState(this, e.NewSize.Width < 570 ? "Stacked" : "SideBySide", false);
+                VisualStateManager.GoToState(this, e.NewSize.Height < 580 ? "Short" : "Tall", false);
+            };
+            _rail = [Rail1, Rail2, Rail3, Rail4, Rail5];
+            // ST 测速需要 Git；TT 可以直接查询发布列表，不需要先安装任何工具。
+            _silly = [
+                new(Step1, "Setup.Step1", "Setup.Rail.Step1"),
+                new(Step3, "Setup.Step3", "Setup.Rail.Step3"),
+                new(Step2, "Setup.Step2", "Setup.Rail.Step2"),
+                new(Step4, "Setup.Step4", "Setup.Rail.Step4"),
+                new(Step5, "Setup.Step5", "Setup.Rail.Step5")
+            ];
+            _tauri = [
+                new(Step1, "Setup.TT.Step1", "Setup.Rail.Step1"),
+                new(NativeNetwork, "Setup.TT.Step2", "Setup.TT.Step2"),
+                new(NativeRuntime, "Setup.TT.Step3", "Setup.TT.Step3"),
+                new(NativeInstall, "Setup.TT.Step4", "Setup.TT.Step4"),
+                new(NativeConfig, "Setup.TT.Step5", "Setup.TT.Step5")
+            ];
+            NativeNetwork.Step = 2;
+            NativeRuntime.Step = 3;
+            NativeConfig.Step = 5;
+            _panels = _silly.Concat(_tauri).Select(stage => stage.Panel).Distinct().ToArray();
+            foreach (var panel in _panels) panel.StateChanged += Panel_StateChanged;
+            Step4.BackToRuntimeRequested += (_, _) => { if (ReferenceEquals(Current, Step4)) GoToStep(2); };
         }
 
-        /// <summary>重置到第 1 步并恢复可见状态（每次展示前调用）。</summary>
         public void Restart()
         {
             _closing = false;
-            CancelStep();
-
             Root.Opacity = 1;
             Root.IsHitTestVisible = true;
+            ShowWelcome();
+            foreach (var panel in _panels) panel.Reset();
+        }
 
-            foreach (IOnboardingStep panel in _panels)
+        private void ShowWelcome()
+        {
+            CancelStep();
+            _step = 0;
+            Journey.Visibility = Visibility.Collapsed;
+            Welcome.Visibility = Visibility.Visible;
+            DispatcherQueue.TryEnqueue(() =>
             {
-                try
-                {
-                    panel.Reset();
-                }
-                catch (Exception)
-                {
-                    // 单步复位失败不该挡住整轮重播
-                }
-            }
+                if (_step == 0 && !_closing)
+                    (_route == _tauri || (_route.Length == 0 && TavernInstances.IsTauri) ? TauriChoice : SillyChoice)
+                        .Focus(FocusState.Programmatic);
+            });
+        }
 
+        private void Engine_Click(object sender, RoutedEventArgs e)
+        {
+            if (_closing || _step != 0) return;
+            bool native = ReferenceEquals(sender, TauriChoice);
+            _route = native ? _tauri : _silly;
+            EngineName.Text = native ? "TauriTavern" : "SillyTavern";
+            Step1.IsTauri = native;
+            for (int i = 0; i < _route.Length; i++)
+            {
+                var stage = _route[i];
+                _rail[i].TitleKey = stage.Rail + ".Title";
+                _rail[i].SubtitleKey = stage.Rail + (native && i > 0 ? ".Short" : ".Subtitle");
+            }
+            Welcome.Visibility = Visibility.Collapsed;
+            Journey.Visibility = Visibility.Visible;
             GoToStep(1);
         }
 
-        // ==================== 步骤切换 ====================
+        private void ChangeEngine_Click(object sender, RoutedEventArgs e) => ShowWelcome();
 
         private void GoToStep(int step)
         {
-            if (_closing || step < 1 || step > TotalSteps)
-            {
-                return;
-            }
-
-            // 离场即取消：上一步的扫描 / 测速 / 安装没有理由继续跑
+            if (_closing || step < 1 || step > _route.Length) return;
             CancelStep();
-
             _step = step;
-
-            // 可见性跟着 _panels 的顺序走：以后调换步骤只改数组，不必回来改这四行
-            for (var i = 0; i < _panels.Length; i++)
-            {
-                if (_panels[i] is FrameworkElement element)
-                {
-                    element.Visibility = i == step - 1 ? Visibility.Visible : Visibility.Collapsed;
-                }
-            }
-
-            StepEyebrow.Text = L.F("Setup.Step.Eyebrow", step, TotalSteps);
-            StepTitle.Text = Steps[step - 1].Title;
-            StepDescription.Text = Steps[step - 1].Description;
-
-            BackButton.Visibility = step > 1 ? Visibility.Visible : Visibility.Collapsed;
-
+            Stage stage = _route[step - 1];
+            ((FrameworkElement)stage.Panel).Visibility = Visibility.Visible;
+            StepEyebrow.Text = L.F("Setup.Step.Eyebrow", step, _route.Length, EngineName.Text);
+            StepTitle.Text = L.Get(stage.Heading + ".Title");
+            StepDescription.Text = L.Get(stage.Heading + ".Hint");
+            if (ReferenceEquals(stage.Panel, NativeConfig)) NativeConfig.ImportedProfile = Step1.ImportedProfile;
             UpdateRail(step);
-            UpdateFooter();
-
             _stepToken = new CancellationTokenSource();
-            _ = EnterStepAsync(_panels[step - 1], _stepToken.Token);
+            _ = EnterStepAsync(stage.Panel, _stepToken.Token);
+            UpdateFooter();
+            StepScroller.ChangeView(null, 0, null, true);
+            StepScroller.Focus(FocusState.Programmatic);
         }
 
         private async Task EnterStepAsync(IOnboardingStep panel, CancellationToken token)
@@ -148,9 +145,10 @@ namespace AstraBrew_Launcher.Views
             _stepToken?.Dispose();
             _stepToken = null;
 
-            if (_step >= 1 && _step <= _panels.Length)
+            if (Current is { } panel)
             {
-                _panels[_step - 1].Leave();
+                panel.Leave();
+                if (!_closing) ((FrameworkElement)panel).Visibility = Visibility.Collapsed;
             }
         }
 
@@ -169,7 +167,7 @@ namespace AstraBrew_Launcher.Views
 
         private void Panel_StateChanged(object? sender, EventArgs e)
         {
-            if (sender is IOnboardingStep panel && ReferenceEquals(panel, _panels[_step - 1]))
+            if (ReferenceEquals(sender, Current) && !_closing)
             {
                 UpdateFooter();
             }
@@ -177,16 +175,11 @@ namespace AstraBrew_Launcher.Views
 
         private void UpdateFooter()
         {
-            if (_panels.Length < _step)
-            {
-                return;
-            }
-
-            IOnboardingStep panel = _panels[_step - 1];
+            if (Current is not { } panel) return;
 
             // 环境没装齐时，页脚那颗按钮变成「补全」：点一下就开装，装完自己变回「下一步」。
             // 这样用户不用在页面里再找一遍按钮，也不会对着灰掉的「下一步」干等。
-            bool repair = panel.WantsPrimaryAction;
+            bool action = panel.WantsPrimaryAction;
 
             // 长任务进行中：文案换成「处理中…」并转圈。
             // 以前只是把按钮置灰，用户点「创建」之后看不出任何变化，以为没点上。
@@ -194,9 +187,9 @@ namespace AstraBrew_Launcher.Views
 
             FooterText.Text = L.Get(busy
                 ? "Setup.Action.Working"
-                : repair
+                : action
                     ? panel.PrimaryActionLabelKey
-                    : _step == TotalSteps
+                    : _step == _route.Length
                         ? "Setup.Action.Finish"
                         : "Setup.Action.Next");
 
@@ -206,24 +199,25 @@ namespace AstraBrew_Launcher.Views
             // 按钮内容换成了 StackPanel，读屏与自动化拿不到文字：显式同步一份名字
             AutomationProperties.SetName(NextButton, FooterText.Text);
 
-            BlockingHint.Text = repair || panel.CanContinue || panel.IsBusy ? string.Empty : panel.BlockingReason ?? string.Empty;
-            NextButton.IsEnabled = repair || (panel.CanContinue && !panel.IsBusy);
+            BlockingHint.Text = action || panel.CanContinue || panel.IsBusy ? string.Empty : panel.BlockingReason ?? string.Empty;
+            NextButton.IsEnabled = !busy && (action || panel.CanContinue);
 
             ToolTipService.SetToolTip(
                 NextButton,
-                repair
+                action
                     ? L.Get(panel.PrimaryActionTipKey)
                     : panel.CanContinue ? null : panel.BlockingReason);
 
-            // 长任务在跑时不拦「跳过」，但会先把它取消掉（Finish 里做）
-            SkipButton.IsEnabled = true;
+            // 网络探测可以随时取消；迁移、安装和写入配置时不可切走。
+            bool canLeave = !busy || ReferenceEquals(panel, Step2) || ReferenceEquals(panel, NativeNetwork);
+            BackButton.IsEnabled = ChangeEngine.IsEnabled = SkipButton.IsEnabled = canLeave;
         }
 
         // ==================== 底部操作 ====================
 
         private async void Next_Click(object sender, RoutedEventArgs e)
         {
-            IOnboardingStep panel = _panels[_step - 1];
+            if (_closing || Current is not { IsBusy: false } panel) return;
 
             // 「补全」只是就地装环境，不进下一步：装完按钮会重算，变成正常的「下一步」
             if (panel.WantsPrimaryAction)
@@ -232,8 +226,10 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
-            if (_step >= TotalSteps)
+            if (!panel.CanContinue) return;
+            if (_step >= _route.Length)
             {
+                if (ReferenceEquals(panel, NativeConfig) && !await NativeConfig.ApplyAsync()) return;
                 Finish(OnboardingResult.Completed);
                 return;
             }
@@ -243,10 +239,8 @@ namespace AstraBrew_Launcher.Views
 
         private void Back_Click(object sender, RoutedEventArgs e)
         {
-            if (_step > 1)
-            {
-                GoToStep(_step - 1);
-            }
+            if (_step == 1) ShowWelcome();
+            else GoToStep(_step - 1);
         }
 
         private void Skip_Click(object sender, RoutedEventArgs e)
@@ -271,7 +265,7 @@ namespace AstraBrew_Launcher.Views
 
             // 跳过时把「还没走到的步骤」画成虚线槽：淡出只有 180ms，但至少不会让
             // 用户看到一串「已完成」的勾——那是没做过的事。
-            if (result == OnboardingResult.Skipped)
+            if (_step > 0 && result == OnboardingResult.Skipped)
             {
                 for (int i = _step - 1; i < _rail.Length; i++)
                 {

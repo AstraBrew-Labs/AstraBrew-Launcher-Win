@@ -471,6 +471,7 @@
                             Spacing="2">
                             <TextBlock Style="{StaticResource SectionHeaderTitleStyle}" controls:Loc.Text="About.Group.Runtime.Title" />
                             <TextBlock Style="{StaticResource FieldHintTextStyle}" controls:Loc.Text="About.Group.Runtime.Hint" />
+                            <TextBlock x:Name="ActiveTavernText" Style="{StaticResource FieldHintTextStyle}" />
                         </StackPanel>
                     </Grid>
 

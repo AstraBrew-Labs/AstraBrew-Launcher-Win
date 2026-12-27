@@ -120,6 +120,24 @@ public sealed record Pm2LaunchSpec(
 
         private static string DaemonPidPath => Path.Combine(Pm2Installer.HomePath, "pm2.pid");
 
+        // Read PM2's own pid files only. Checking a native launch must not start a daemon or require Node.
+        internal static bool HasActiveTavern()
+        {
+            string folder = Path.Combine(Pm2Installer.HomePath, "pids");
+            if (!Directory.Exists(folder) || !DaemonRunning) return false;
+            foreach (string file in Directory.EnumerateFiles(folder, NamePrefix + "*.pid"))
+            {
+                try
+                {
+                    if (int.TryParse(File.ReadAllText(file).Trim(), out int pid) && pid > 0 && IsProcessAlive(pid)) return true;
+                }
+                catch (FileNotFoundException) { }
+            }
+            return false;
+        }
+
+        internal static bool DaemonRunning => IsProcessAlive(ReadDaemonPid());
+
         private static int ReadDaemonPid()
         {
             try
@@ -303,26 +321,16 @@ public sealed record Pm2LaunchSpec(
             return removed;
         }
 
-        /// <summary>表里一个 app 都没有时结束 daemon（省一份常驻内存）。表非空一律不动。</summary>
-        public static async Task<bool> KillDaemonIfIdleAsync(CancellationToken token = default)
-        {
-            if (!IsAvailable)
+        // 迁移不能使用 ListAsync：普通查询失败时它会返回空表，不代表可以关闭守护进程。
+        internal static Task ReleaseForDataMoveAsync() => Pm2Migration.ReleaseAsync(
+            Pm2Installer.HomePath, RuntimeProbe.LocateNode(), async command =>
             {
-                return false;
-            }
-
-            IReadOnlyList<Pm2App> apps = await ListAsync(token).ConfigureAwait(false);
-
-            if (apps.Count > 0)
-            {
-                return false;
-            }
-
-            Pm2Result result = await RunAsync(new[] { "kill" }, TimeSpan.FromSeconds(10), token)
-                .ConfigureAwait(false);
-
-            return result.Ok;
-        }
+                if (!IsAvailable) return null;
+                var result = await RunAsync(new[] { command }, TimeSpan.FromSeconds(10), default).ConfigureAwait(false);
+                if (result.Ok) return result.StdOut;
+                RuntimeLog.Warn($"pm2 {command} failed during data move (exit {result.ExitCode})");
+                return null;
+            });
 
         // ==================== 内部 ====================
 

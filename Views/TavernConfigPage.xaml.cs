@@ -99,8 +99,61 @@ namespace AstraBrew_Launcher.Views
 
         // ==================== 生命周期 ====================
 
+        private void NativeOpen_Click(object sender, RoutedEventArgs e)
+        {
+            if (TavernRuntime.IsRunning) TavernRuntime.OpenNative();
+            else _ = AppReadiness.RunAsync();
+        }
+        private void NativeData_Click(object sender, RoutedEventArgs e) => OpenNativeFolder(TauriData.Current.Active);
+        private void NativeLog_Click(object sender, RoutedEventArgs e) => OpenNativeFolder(Path.Combine(TauriData.Current.RuntimeDir,"logs"));
+        private void NativeSettings_Click(object sender, RoutedEventArgs e) => App.MainWindow?.NavigateTo("settings");
+        private static void OpenNativeFolder(string path)
+        {
+            try { Directory.CreateDirectory(path); ShellFile.OpenFolder(path); }
+            catch (Exception e) { AppNotify.Warning("TauriTavern", e.Message); }
+        }
+        private void ShowNative(object? sender,EventArgs e)
+        {
+            var data=TauriData.Current;
+            bool shared=LauncherSettings.DataLocation == DataLocationMode.Global;
+            NativeRequirements.Text=L.Get(TauriData.DesktopHint);
+            NativeBuild.Text=$"{TavernInstances.Tauri.Version} · WebView2 {RuntimeProbe.DetectWebView2() ?? L.Get("Instance.State.NotInstalled")}";
+            NativeMode.Text=L.Get(shared ? "Dashboard.Data.Global" : "Dashboard.Data.PerInstance");
+            NativeInfo.Text=L.Get(shared ? "Versions.TT.Sharing" : "Versions.TT.Private");
+            NativePaths.Text=L.F("Versions.TT.Paths", data.Active, data.Resources(shared), shared ? data.Shared.InitialBackup : data.Backups);
+        }
+        internal bool TourPreview { get; init; }
+
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
+            if (TourPreview)
+            {
+                // 只读回填，不恢复配置文件、不启动端口检查。
+                SimpleRadio.GroupName = AdvancedRadio.GroupName = "TourConfigVersion";
+                ServerSettings.Visibility = TavernInstances.IsTauri ? Visibility.Collapsed : Visibility.Visible;
+                NativeSettings.Visibility = TavernInstances.IsTauri ? Visibility.Visible : Visibility.Collapsed;
+                if (TavernInstances.IsTauri) ShowNative(null, EventArgs.Empty);
+                else
+                {
+                    ConfigMask.Visibility = Visibility.Collapsed;
+                    ApplyVersion();
+                    SyncPorts(TavernRuntime.CurrentPort);
+                    LoadFromConfig();
+                    SyncBrowserRows();
+                    SyncWhitelistMeta();
+                    SyncWhitelistUi();
+                }
+                return;
+            }
+
+            ServerSettings.Visibility = TavernInstances.IsTauri ? Visibility.Collapsed : Visibility.Visible;
+            NativeSettings.Visibility = TavernInstances.IsTauri ? Visibility.Visible : Visibility.Collapsed;
+            if (TavernInstances.IsTauri)
+            {
+                LanguageSwitch.LanguageChanged += ShowNative;
+                ShowNative(null,EventArgs.Empty);
+                return;
+            }
             TavernRuntime.Changed += Runtime_Changed;
             TavernSettings.Changed += Shared_Changed;
             TavernSettings.WhitelistChanged += Shared_WhitelistChanged;
@@ -148,6 +201,8 @@ namespace AstraBrew_Launcher.Views
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
+            if (TourPreview) return;
+            LanguageSwitch.LanguageChanged -= ShowNative;
             TavernRuntime.Changed -= Runtime_Changed;
             CancelPortCheck();
 
@@ -324,7 +379,7 @@ namespace AstraBrew_Launcher.Views
         /// </summary>
         private void SchedulePortCheck(bool immediate = false)
         {
-            if (_loading || !IsLoaded) return;
+            if (TourPreview || _loading || !IsLoaded) return;
 
             CancelPortCheck();
             var state = TavernRuntime.State.PortState;
@@ -779,6 +834,7 @@ namespace AstraBrew_Launcher.Views
         /// </summary>
         private void SaveToConfig()
         {
+            if (TourPreview || TavernInstances.IsTauri) return;
             if (!_dirty || !GlobalTavernConfig.HasGlobalConfig)
             {
                 return;
@@ -890,6 +946,9 @@ namespace AstraBrew_Launcher.Views
                 AdvAutoBrowserToggle.IsOn = autoBrowser;
                 SimpleBrowserCombo.SelectedIndex = browserIndex;
                 AdvBrowserCombo.SelectedIndex = browserIndex;
+
+                // 导览只读回填控件，不同步启动器或白名单。
+                if (TourPreview) return;
 
                 // 服务范围同理由文件决定：仪表盘的局域网/互联网 chip 读的是这一份
                 TavernSettings.Scope = lan ? ServiceScope.Lan : ServiceScope.Wan;

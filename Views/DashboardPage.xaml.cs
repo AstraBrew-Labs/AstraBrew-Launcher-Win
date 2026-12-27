@@ -53,6 +53,8 @@ namespace AstraBrew_Launcher.Views
 
         // ==================== 生命周期 ====================
 
+        internal bool TourPreview { get; init; }
+
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
             // 先减后加：同一页面重复 Loaded 时不该累积多份订阅
@@ -93,7 +95,7 @@ namespace AstraBrew_Launcher.Views
 
             // 重活推迟到启动遮罩撤掉之后：探测要起子进程、指标要数磁盘，
             // 和首帧渲染抢 CPU 时，低配机上会明显卡一下。
-            _ = PrimeAfterBootAsync();
+            if (!TourPreview) _ = PrimeAfterBootAsync();
         }
 
         /// <summary>
@@ -202,6 +204,7 @@ namespace AstraBrew_Launcher.Views
         /// </summary>
         private async Task SyncRuntimeLabelAsync(bool force = false)
         {
+            if (TavernInstances.IsTauri) { UpdateEnvironmentText(); SetServiceRunning(); return; }
             try
             {
                 var source = LauncherSettings.Runtime;
@@ -243,7 +246,12 @@ namespace AstraBrew_Launcher.Views
                 RuntimeEnvText,
                 L.Get(builtin ? "Dashboard.Env.Builtin.Tip" : "Dashboard.Env.System.Tip"));
 
-            string dataRoot = TavernRuntime.ResolveDataRoot();
+            if (TavernInstances.IsTauri)
+            {
+                RuntimeEnvText.Text = "WebView2 · " + (RuntimeProbe.DetectWebView2() ?? L.Get("Instance.State.NotInstalled"));
+                ToolTipService.SetToolTip(RuntimeEnvText,L.Get(TauriData.DesktopHint));
+            }
+            string dataRoot = TavernRuntime.ResolveUserRoot();
             DataModeText.Text = L.Get(LauncherSettings.DataLocation == DataLocationMode.Global
                 ? "Dashboard.Data.Global"
                 : "Dashboard.Data.PerInstance");
@@ -304,7 +312,7 @@ namespace AstraBrew_Launcher.Views
             }
 
             bool hasInstance = TavernInstances.AnyRunnable;
-            bool hasConfig = GlobalTavernConfig.HasGlobalConfig;
+            bool hasConfig = TavernInstances.IsTauri || GlobalTavernConfig.HasGlobalConfig;
 
             VersionCombo.IsEnabled = hasInstance;
             ToolTipService.SetToolTip(
@@ -346,7 +354,7 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
-            bool editable = GlobalTavernConfig.HasGlobalConfig;
+            bool editable = !TavernInstances.IsTauri && GlobalTavernConfig.HasGlobalConfig;
 
             ChromeRadio.IsEnabled = editable;
             EdgeRadio.IsEnabled = editable;
@@ -449,6 +457,12 @@ namespace AstraBrew_Launcher.Views
 
         private void CopyEndpoint_Click(object sender, RoutedEventArgs e)
         {
+            if (TavernInstances.IsTauri)
+            {
+                try { ShellFile.OpenFolder(Directory.CreateDirectory(Path.Combine(TauriData.Current.RuntimeDir,"logs")).FullName); }
+                catch (Exception ex) { AppNotify.Warning("TauriTavern",ex.Message); }
+                return;
+            }
             var package = new DataPackage();
             package.SetText(EndpointText.Text);
             Clipboard.SetContent(package);
@@ -497,8 +511,14 @@ namespace AstraBrew_Launcher.Views
 
         private async void Stop_Click(object sender, RoutedEventArgs e)
         {
-            if (!TavernRuntime.IsRunning)
+            if (!TavernRuntime.CanRequestStop)
             {
+                return;
+            }
+
+            if (TavernRuntime.State.Native)
+            {
+                await TauriStopDialog.ShowAsync(XamlRoot);
                 return;
             }
 
@@ -533,6 +553,8 @@ namespace AstraBrew_Launcher.Views
 
         private void Instances_Changed(object? sender, EventArgs e)
         {
+            SyncFromShared();
+            ApplyModeVisibility();
             SyncFromCatalog();
             UpdateEnvironmentText();
 
@@ -587,7 +609,7 @@ namespace AstraBrew_Launcher.Views
             {
                 VersionCombo.Items.Add(new ComboBoxItem
                 {
-                    Content = instance.DisplayName,
+                    Content = instance.IsTauri ? instance.DisplayLabel : instance.DisplayName,
                     Tag = instance,
                 });
             }
@@ -630,6 +652,7 @@ namespace AstraBrew_Launcher.Views
 
         private static string BuildVersionCaption(TavernInstance instance)
         {
+            if (instance.IsTauri) return L.Get("Versions.TT.Native");
             if (instance.IsBuiltin)
             {
                 if (!instance.IsInstalled)
@@ -688,6 +711,7 @@ namespace AstraBrew_Launcher.Views
             }
 
             TavernInstances.Use(instance);
+            if (TavernInstances.Current != instance) { SelectCurrentInCombo(); return; }
 
             // 换实例就换了数据目录（实例模式）或配置来源，地址与指标跟着重算
             SyncEndpoint();
@@ -696,7 +720,7 @@ namespace AstraBrew_Launcher.Views
 
             AppNotify.Success(
                 L.Get("Dashboard.Notify.Switched.Title"),
-                instance.IsBuiltin
+                instance.IsTauri ? instance.DisplayLabel : instance.IsBuiltin
                     ? L.F("Dashboard.Notify.Switched.Builtin", instance.KernelLabel)
                     : L.F("Dashboard.Notify.Switched.Local", instance.KernelLabel, instance.Path));
         }
@@ -765,6 +789,15 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
+            bool native = TavernInstances.IsTauri;
+            NormalModeRadio.Visibility = ServerModeRadio.Visibility = native ? Visibility.Collapsed : Visibility.Visible;
+            Grid.SetColumn(DesktopModeRadio,native ? 0 : 1);
+            Grid.SetColumnSpan(DesktopModeRadio,native ? 3 : 1);
+            if (DesktopTitle != null)
+            {
+                Controls.Loc.SetText(DesktopTitle,native ? "Versions.TT.Native" : "Dashboard.Mode.Desktop.Title");
+                Controls.Loc.SetText(DesktopHint,native ? TauriData.DesktopHint : "Dashboard.Mode.Desktop.Hint");
+            }
             bool normal = NormalModeRadio.IsChecked == true;
             bool desktop = DesktopModeRadio.IsChecked == true;
             bool server = ServerModeRadio.IsChecked == true;
@@ -779,7 +812,7 @@ namespace AstraBrew_Launcher.Views
 
             if (ModeDescriptionText is not null)
             {
-                ModeDescriptionText.Text = L.Get(normal
+                ModeDescriptionText.Text = L.Get(native ? "Versions.TT.Native" : normal
                     ? "Dashboard.Mode.Normal.Hint"
                     : desktop ? "Dashboard.Mode.Desktop.Hint" : "Dashboard.Mode.Server.Hint");
             }
@@ -819,7 +852,7 @@ namespace AstraBrew_Launcher.Views
         /// <summary>局域网 / 互联网：都显示本机真实地址，区别只在于「能不能从外面连进来」。</summary>
         private void SyncServiceScope()
         {
-            if (AccessAddressText is null)
+            if (TavernInstances.IsTauri || AccessAddressText is null)
             {
                 return;
             }
@@ -883,6 +916,17 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
+            bool native = TavernInstances.IsTauri;
+            if (EndpointCopy == null || Qa5Label == null) return;
+            Controls.Loc.SetText(Qa5Label,native ? "Versions.TT.Logs" : "Dashboard.Action.CopyEndpoint.Label");
+            Controls.Loc.SetText(Qa5Hint,native ? "Versions.TT.Native" : "Dashboard.Action.CopyEndpoint.Hint");
+            Controls.Loc.SetName(Qa5,native ? "Versions.TT.Logs" : "Dashboard.A11y.CopyEndpoint");
+            EndpointCopy.Visibility = native ? Visibility.Collapsed : Visibility.Visible;
+            if (native)
+            {
+                EndpointText.Text = L.Get("Versions.TT.Native");
+                return;
+            }
             int port = TavernRuntime.CurrentPort;
             bool server = ServerModeRadio.IsChecked == true;
 
@@ -910,7 +954,7 @@ namespace AstraBrew_Launcher.Views
             switch (TavernSettings.Mode)
             {
                 case LaunchMode.Desktop:
-                    OpenTavernHint.Text = L.Get(DesktopWindow.IsOpen
+                    OpenTavernHint.Text = L.Get(TavernInstances.IsTauri ? "Versions.TT.Native" : DesktopWindow.IsOpen
                         ? "Dashboard.Open.Desktop.Focused"
                         : "Dashboard.Open.Desktop.Closed");
                     break;
@@ -988,6 +1032,7 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
+            if (TavernInstances.IsTauri) { TavernRuntime.OpenNative(); return; }
             string url = EndpointText.Text;
 
             // 服务器模式：酒馆本来就是给别的设备用的，在本机再开一个页面不如把地址摆出来
@@ -1013,9 +1058,10 @@ namespace AstraBrew_Launcher.Views
             AppNotify.Error(L.Get("Dash.OpenFail.Title"), $"{url} · {detail}");
         }
 
-        private void OpenDataDir_Click(object sender, RoutedEventArgs e)
+        private async void OpenDataDir_Click(object sender, RoutedEventArgs e)
         {
-            string path = TavernRuntime.ResolveDataRoot();
+            if (TavernSharing.NeedsPreparation && !await TavernSharing.PrepareAsync(XamlRoot)) return;
+            string path = TavernRuntime.ResolveUserRoot();
 
             if (!Directory.Exists(path))
             {
@@ -1040,8 +1086,7 @@ namespace AstraBrew_Launcher.Views
         /// </summary>
         private async void ImportCard_Click(object sender, RoutedEventArgs e)
         {
-            string root = TavernRuntime.ResolveDataRoot();
-            string target = Path.Combine(root, "default-user", "characters");
+            string target = TavernLibrary.CharactersDirectory();
 
             string[]? picked;
 
@@ -1149,6 +1194,8 @@ namespace AstraBrew_Launcher.Views
             bool running = state.IsRunning;
             bool busy = state.IsBusy;
 
+            Controls.Loc.SetText(RequestsLabel,TavernInstances.IsTauri ? "Versions.TT.Pid" : "Dashboard.Metric.Requests.Label");
+            if (TavernInstances.IsTauri) RequestsValue.Text = state.Pid?.ToString() ?? "—";
             ServiceStateText.Text = L.Get(state.State switch
             {
                 TavernRunState.Starting => "Dashboard.Service.Starting",
@@ -1197,7 +1244,7 @@ namespace AstraBrew_Launcher.Views
             });
             UpdateLaunchHelp();
 
-            HeroStopButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+            HeroStopButton.Visibility = TavernRuntime.CanRequestStop ? Visibility.Visible : Visibility.Collapsed;
 
             UpdateUptime();
             UpdateProcessMetrics();

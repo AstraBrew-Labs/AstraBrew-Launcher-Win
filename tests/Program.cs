@@ -1,9 +1,123 @@
 using AstraBrew_Launcher.Services;
+using System.Xml.Linq;
 
 static void Check(bool ok, string message)
 {
     if (!ok) throw new InvalidOperationException(message);
 }
+
+if (args is ["--pm2-fixture", var pipeName])
+{
+    using var server = new System.IO.Pipes.NamedPipeServerStream(pipeName);
+    _ = Task.Run(() =>
+    {
+        while (true)
+        {
+            server.WaitForConnection();
+            server.ReadByte();
+            server.Disconnect();
+        }
+    });
+    Console.WriteLine("ready");
+    Console.ReadLine();
+    return;
+}
+
+if (args is ["--native-fixture"])
+{
+    Console.WriteLine("ready");
+    Console.ReadLine();
+    return;
+}
+
+// Local stubs for the source checkout; no package manager, network or upstream code is used.
+if (args is ["--dev-window-fixture"]) { Thread.Sleep(15000); return; }
+if (args is ["-c", "credential.helper=", ..] && args.Contains("core.longpaths=true"))
+{
+    string hash = new('a', 40);
+    if (args.Contains("ls-remote")) Console.WriteLine(hash + "\trefs/heads/dev");
+    else if (args.Contains("rev-parse")) Console.WriteLine(hash);
+    else if (args.Contains("clone"))
+    {
+        Directory.CreateDirectory(Path.Combine(args[^1], ".git"));
+        File.WriteAllText(Path.Combine(args[^1], "package.json"), """{"scripts":{"tauri:dev":"fixture"}}""");
+    }
+    else throw new InvalidOperationException("unknown fixture command");
+    return;
+}
+TauriTests.Run();
+CheckTourChapters();
+
+static void CheckTourChapters()
+{
+    var assembly = typeof(TourChapter).Assembly;
+    XDocument Read(string name)
+    {
+        using var stream = assembly.GetManifestResourceStream(name) ?? throw new InvalidOperationException(name);
+        return XDocument.Load(stream);
+    }
+    var translations = new[] { "zh-CN", "en-US" }.Select(language =>
+        Read($"SettingsSearch.{language}.xml").Descendants("data")
+            .Where(data => !string.IsNullOrWhiteSpace(data.Element("value")?.Value))
+            .Select(data => data.Attribute("name")!.Value).ToHashSet()).ToArray();
+    void Translated(string key) => Check(translations.All(keys => keys.Contains(key)), $"Missing tour translation: {key}");
+    Translated("Setup.Tour.Intro.Hint");
+    string[] routes = ["dashboard", "versions", "tavern", "resources", "workbench", "extensions", "console", "logs", "settings", "about"];
+    string[] pages = ["Dashboard", "Version", "TavernConfig", "Resources", "Workbench", "Extensions", "Console", "Logs", "Settings", "About"];
+    var name = XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml");
+    var controls = routes.Zip(pages).ToDictionary(pair => pair.First, pair =>
+        Read($"Tour.{pair.Second}Page.xaml").Descendants().Attributes(name).Select(attr => attr.Value).ToArray());
+    foreach (var launch in new[] { "Browser", "Desktop", "Server", "Tauri" })
+    foreach (var installed in new[] { true, false })
+    foreach (var shared in new[] { true, false })
+    foreach (var simple in new[] { true, false })
+    {
+        bool native = launch == "Tauri";
+        var tour = TourChapter.Create(native, installed, shared, simple, launch);
+        Check(tour.Select(chapter => chapter.Route).SequenceEqual(routes), "Tour must cover each page in order");
+        Check(tour.Sum(chapter => chapter.Steps.Length) == 25, "Unexpected tour length");
+        Check(tour[0].Steps[0].Hint == (installed ? launch : "Missing"), "Tour launch state");
+        Check(tour[2].Steps[0].Target == (native ? "NativeFolders" : "SimplePortBox"), "Tour engine configuration");
+        Check(tour[3].Steps[0].Hint == (shared ? "Shared" : "Private"), "Tour resource scope");
+        Check(tour[8].Steps[1].Target == (native || launch == "Server" ? "BackgroundSwitch" : "StartModePicker"), "Tour launch options");
+        Check(tour[8].Steps[2].Target == (simple && !native ? "SettingsLevels" : "DataLocationPicker"), "Tour visible settings");
+        foreach (var chapter in tour)
+        {
+            Translated(chapter.LabelKey);
+            foreach (var step in chapter.Steps)
+            {
+                Translated(step.TitleKey);
+                Translated(step.HintKey);
+                Check(controls[chapter.Route].Count(id => id == step.Target) == 1, $"Invalid tour anchor {chapter.Route}/{step.Target}");
+            }
+        }
+    }
+    Console.WriteLine("PASS: 32 launcher tour variants, page anchors and both languages");
+}
+
+var menu = new TourBounds(0, 580, 218, 40).Spotlight(1000, 620);
+Check(new TourBounds(0, 50, 220, 40).Spotlight(1000, 620, -2) == new TourBounds(2, 52, 216, 36), "inset nav item");
+Check(menu == new TourBounds(0, 574, 224, 46), "clip spotlight to content");
+Check(menu.PlaceCard(1000, 620, 364, 219) == (240, 389), "keep tip beside bottom menu");
+Check(new TourBounds(300, 600, 100, 20).Spotlight(600, 400) == default, "hidden control");
+Check(default(TourBounds).PlaceCard(600, 400, 364, 200) == (118, 100), "center without a target");
+foreach (var (width, height) in new[] { (560, 420), (800, 540), (1200, 700) })
+{
+    foreach (var top in new[] { 8, height - 44 })
+    {
+        var spot = new TourBounds(width / 2 - 110, top, 220, 36).Spotlight(width, height);
+        var (x, y) = spot.PlaceCard(width, height, 364, 230);
+        Check(x >= 12 && y >= 12 && x + 364 <= width - 12 && y + 230 <= height - 12, "tour card outside viewport");
+        Check(x + 364 <= spot.X || x >= spot.Right || y + 230 <= spot.Y || y >= spot.Bottom, "tip covers target");
+    }
+}
+foreach (var row in new[] { new TourBounds(252, 230, 526, 50), new TourBounds(239, 242, 329, 50) })
+{
+    double h = row.CardHeightLimit(833, 517, 400);
+    var (_, y) = row.PlaceCard(833, 517, 400, h);
+    Check(h >= 180 && (y + h <= row.Y || y >= row.Bottom), "Compact tour must not obscure tabs");
+}
+Console.WriteLine("PASS: launcher tour placement, clipping and fallback");
 
 var wheel = new PageWheel();
 Check(wheel.Move(15, 29, -120) == 16 && wheel.Move(16, 29, 120) == 15, "wheel direction");
@@ -69,6 +183,8 @@ Check(SettingsSearch.TitleRank("代理", "Settings.Row.ProxyMode.Title") >
 Check(SettingsSearch.TitleRank("appearance theme", "Settings.Row.Theme.Title") == 3, "English exact title");
 string descriptions = SettingsSearch.Terms("Settings.Row.Theme.Title", "Settings.Row.Theme.Description");
 Check(SettingsSearch.Matches("theme 主题 配色 recolors", null, null, descriptions), "theme search");
+Check(SettingsSearch.Matches("导览 tour", null, null, SettingsSearch.Terms("Settings.Row.LauncherTour.Title", "Settings.Row.LauncherTour.Description")),
+    "Launcher tour must be searchable in both languages");
 Console.WriteLine("PASS: bilingual resw settings search");
 
 var temp = Directory.CreateTempSubdirectory("astra-library-test-");

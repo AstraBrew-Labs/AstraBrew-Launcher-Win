@@ -102,6 +102,35 @@ public static class FilePicker
         }
     }
 
+    /// <summary>使用资源管理器式的「打开」对话框，结果限定为单个文件系统文件夹。</summary>
+    public static string? PickFolderInExplorer(IntPtr owner, string title)
+    {
+        const uint FOS_PICKFOLDERS = 0x20, FOS_FORCEFILESYSTEM = 0x40;
+        const uint FOS_NOCHANGEDIR = 0x8, FOS_PATHMUSTEXIST = 0x800;
+        const uint SIGDN_FILESYSPATH = 0x80058000;
+        const int Cancelled = unchecked((int)0x800704C7); // HRESULT_FROM_WIN32(ERROR_CANCELLED)
+
+        var dialog = (IFileDialog)new FileOpenDialog();
+        try
+        {
+            dialog.GetOptions(out uint options);
+            dialog.SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST);
+            dialog.SetTitle(title);
+            int result = dialog.Show(owner);
+            if (result == Cancelled) return null;
+            Marshal.ThrowExceptionForHR(result);
+
+            dialog.GetResult(out IShellItem item);
+            try
+            {
+                item.GetDisplayName(SIGDN_FILESYSPATH, out string path);
+                return path;
+            }
+            finally { Marshal.ReleaseComObject(item); }
+        }
+        finally { Marshal.ReleaseComObject(dialog); }
+    }
+
     /// <summary>选择文件夹。返回 <c>null</c> 表示用户取消。</summary>
     public static string? PickFolder(IntPtr owner, string? title)
     {
@@ -181,6 +210,41 @@ public static class FilePicker
             .Skip(1)
             .Select(name => Path.Combine(directory, name))
             .ToArray();
+    }
+
+    // Shell Common Item Dialog。按 ShObjIdl_core.h 的虚表顺序声明到最后一个使用的方法。
+    [ComImport, Guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7")]
+    private class FileOpenDialog { }
+
+    [ComImport, Guid("42F85136-DB7E-439C-85F1-E4075D135FC8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IFileDialog
+    {
+        [PreserveSig] int Show(IntPtr owner);
+        void SetFileTypes(uint count, IntPtr filters);
+        void SetFileTypeIndex(uint index);
+        void GetFileTypeIndex(out uint index);
+        void Advise(IntPtr events, out uint cookie);
+        void Unadvise(uint cookie);
+        void SetOptions(uint options);
+        void GetOptions(out uint options);
+        void SetDefaultFolder(IShellItem folder);
+        void SetFolder(IShellItem folder);
+        void GetFolder(out IShellItem folder);
+        void GetCurrentSelection(out IShellItem item);
+        void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string name);
+        void GetFileName([MarshalAs(UnmanagedType.LPWStr)] out string name);
+        void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string title);
+        void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string label);
+        void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string label);
+        void GetResult(out IShellItem item);
+    }
+
+    [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellItem
+    {
+        void BindToHandler(IntPtr context, in Guid handler, in Guid iid, out IntPtr result);
+        void GetParent(out IShellItem parent);
+        void GetDisplayName(uint format, [MarshalAs(UnmanagedType.LPWStr)] out string name);
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

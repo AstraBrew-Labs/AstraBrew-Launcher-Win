@@ -53,7 +53,7 @@ namespace AstraBrew_Launcher.Services
         public static string MirrorName => L.Get("Miss.MirrorName");
 
         /// <summary>全局配置：唯一生效、唯一被修改 / 覆盖 / 删除的那份（随数据存放目录走）。</summary>
-        public static string GlobalPath => Path.Combine(DataPaths.Root, "sillytavern", "config.yaml");
+        public static string GlobalPath => Path.Combine(GlobalDataRoot, "config.yaml");
 
         /// <summary>默认配置：恢复默认用的底稿，不作为生效配置使用。</summary>
         public static string DefaultPath => Path.Combine(DataPaths.Root, "default", "sillytavern", "config.yaml");
@@ -69,13 +69,9 @@ namespace AstraBrew_Launcher.Services
                 : Path.Combine(TavernInstances.Current.Path, "config.yaml");
 
         /// <summary>
-        /// 全局数据目录：<c>data/sillytavern</c>，角色卡、预设、世界书、扩展都在这下面。
-        ///
-        /// 它由配置文件位置**推导**出来（酒馆的数据根就是配置所在那一层），不是另一个可以单独改的设置。
-        /// 设置页要显示「实际用的路径」就取这里——显示另一份配置值只会让人以为能改。
+        /// ST 私有配置目录：<c>data/sillytavern</c>，共享的资源通过联接指向 data/shared。
         /// </summary>
-        public static string GlobalDataRoot =>
-            Path.GetDirectoryName(GlobalPath) ?? Path.Combine(DataPaths.Root, "sillytavern");
+        public static string GlobalDataRoot => SharedTavernData.Current.SillyProfile;
 
         /// <summary>当前生效配置是否存在（决定界面要不要出「先取一份」的遮罩）。</summary>
         public static bool HasGlobalConfig => File.Exists(ActivePath);

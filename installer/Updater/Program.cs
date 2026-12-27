@@ -44,7 +44,7 @@ internal static class Program
             {
                 NativeMethods.MessageBoxW(
                     IntPtr.Zero,
-                    "更新过程中出现意外错误。" + Environment.NewLine + Environment.NewLine + Log.Path,
+                    Text.For(args).ErrGeneric + Environment.NewLine + Environment.NewLine + Log.Path,
                     "AstraBrew Launcher",
                     NativeMethods.MB_OK | NativeMethods.MB_ICONINFORMATION);
             }

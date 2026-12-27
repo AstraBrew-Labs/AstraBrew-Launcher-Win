@@ -89,9 +89,24 @@ namespace AstraBrew_Launcher.Views
         /// <summary>当前页的世界书条目；<see cref="WorldBook"/> 里始终是完整列表。</summary>
         public ObservableCollection<EntryForm> VisibleEntries { get; } = new();
 
-        public WorkbenchPage()
+        public WorkbenchPage() : this(null) { }
+
+        internal WorkbenchPage(CharacterDetail? example)
         {
             InitializeComponent();
+            // 隔离样卡：不读 PendingPath、不挂编辑日志、快捷键或自动保存定时器。
+            if (example != null)
+            {
+                Character.Name = example.Name;
+                Character.Description = example.Description;
+                Character.FirstMessage = example.FirstMessage;
+                ApplyKind(WorkbenchKind.Character);
+                ApplyWorldState();
+                KindSubText.Text = L.Get("Setup.Tour.Sample.Label");
+                SaveStateText.Text = L.Get("Setup.Tour.ReadOnly.Label");
+                RetryButton.Visibility = Visibility.Collapsed;
+                return;
+            }
 
             _kind = PendingKind;
             _path = PendingPath;
@@ -779,14 +794,14 @@ namespace AstraBrew_Launcher.Views
             undo.Invoked += (_, args) =>
             {
                 args.Handled = true;
-                UndoStep();
+                if (App.MainWindow?.IsTourVisible != true) UndoStep();
             };
 
             var redo = new KeyboardAccelerator { Key = VirtualKey.Y, Modifiers = VirtualKeyModifiers.Control };
             redo.Invoked += (_, args) =>
             {
                 args.Handled = true;
-                RedoStep();
+                if (App.MainWindow?.IsTourVisible != true) RedoStep();
             };
 
             KeyboardAccelerators.Add(undo);

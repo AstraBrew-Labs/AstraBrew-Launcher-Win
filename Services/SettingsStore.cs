@@ -47,12 +47,6 @@ namespace AstraBrew_Launcher.Services
         private static string? _pending;
         private static bool _attached;
 
-        /// <summary>
-        /// 数据根迁移期间暂停落盘：旧 settings.toml 要先被搬走，期间不能再往旧路径写，
-        /// 否则旧位置会凭空长出一个新的 settings.toml。挂起的写入等 <see cref="Resume"/> 后落到新根目录。
-        /// </summary>
-        private static bool _suspended;
-
         // ==================== 枚举 ↔ 文本 ====================
         // 顺序即设置页里分段选择器的顺序，改顺序会同时改掉旧配置的含义，别动。
 
@@ -333,6 +327,7 @@ namespace AstraBrew_Launcher.Services
                 LauncherSettings.SetUserWhitelist(userWhitelist);
             }
 
+            LauncherSettings.SetTauriBackground(document.Bool("tavern", "tt_background") ?? false);
             string? backgroundChoice = document.String("tavern", "background_choice");
 
             if (document.Bool("tavern", "allow_background") is { } background)
@@ -354,7 +349,11 @@ namespace AstraBrew_Launcher.Services
 
             if (ParseId(DataLocations, document.String("tavern", "data_location")) is { } location)
             {
-                LauncherSettings.SetDataLocation(location);
+                LauncherSettings.SetSillyLocation(location);
+            }
+            if (ParseId(DataLocations, document.String("tavern", "tt_data_location")) is { } nativeLocation)
+            {
+                LauncherSettings.SetTauriLocation(nativeLocation);
             }
         }
 
@@ -496,40 +495,8 @@ namespace AstraBrew_Launcher.Services
             {
                 _pending = text;
 
-                if (_suspended)
-                {
-                    // 迁移期间挂起：只记下待写内容，Resume 时统一刷到新根目录
-                    return;
-                }
-
                 _timer ??= new Timer(_ => Flush(), null, Timeout.Infinite, Timeout.Infinite);
                 _timer.Change(SaveDelay, Timeout.Infinite);
-            }
-        }
-
-        /// <summary>迁移数据根前暂停写盘：停掉防抖定时器，之后的写入只挂起不落盘。</summary>
-        public static void Suspend()
-        {
-            lock (WriteGate)
-            lock (Gate)
-            {
-                _suspended = true;
-                _timer?.Change(Timeout.Infinite, Timeout.Infinite);
-            }
-        }
-
-        /// <summary>迁移完成（或失败回滚）后恢复：已挂起的写入立刻刷到当前生效的根目录。</summary>
-        public static void Resume()
-        {
-            lock (Gate)
-            {
-                _suspended = false;
-
-                if (_pending is not null)
-                {
-                    _timer ??= new Timer(_ => Flush(), null, Timeout.Infinite, Timeout.Infinite);
-                    _timer.Change(0, Timeout.Infinite);
-                }
             }
         }
 
@@ -550,7 +517,7 @@ namespace AstraBrew_Launcher.Services
                 string text;
                 lock (Gate)
                 {
-                    if (_suspended || _pending == null) return;
+                    if (_pending == null) return;
                     text = _pending;
                     _pending = null;
                     _writing = true;
@@ -651,7 +618,9 @@ namespace AstraBrew_Launcher.Services
                 "user_whitelist",
                 LauncherSettings.UserWhitelist,
                 L.Get("Store.UserWhitelist"));
-            writer.Bool("allow_background", LauncherSettings.AllowBackground);
+            writer.Bool("allow_background", LauncherSettings.SillyBackground);
+            writer.Bool("tt_background", LauncherSettings.TauriBackground);
+            writer.String("tt_data_location", IdOf(DataLocations, LauncherSettings.TauriLocation), "global | instance");
 
             // 只写「用户选过的那一档」，没选过就留空：
             // allow_background 是当前生效值（非服务器模式会被强制关），不能拿它反推用户意愿
@@ -661,7 +630,7 @@ namespace AstraBrew_Launcher.Services
             }
             writer.String(
                 "data_location",
-                IdOf(DataLocations, LauncherSettings.DataLocation),
+                IdOf(DataLocations, LauncherSettings.SillyLocation),
                 "global | instance");
 
             writer.Section("console");

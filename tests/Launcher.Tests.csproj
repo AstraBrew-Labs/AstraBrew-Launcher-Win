@@ -6,7 +6,28 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Services/TauriRelease.cs" />
+    <Compile Include="../Services/TauriDevelopment.cs" />
+    <Compile Include="../Services/TauriDevJob.cs" />
+    <Compile Include="../Services/TavernSource.cs" />
+    <Compile Include="../Services/GitCommand.cs" />
+    <Compile Include="../Services/GithubAccel.cs" />
+    <Compile Include="../Services/SharedTavernData.cs" />
+    <Compile Include="../Services/TauriData.cs" />
+    <Compile Include="../Services/TauriMigration.cs" />
+    <Compile Include="../Services/OnboardingMigration.cs" />
+    <Compile Include="../Services/TempDir.cs" />
+    <Compile Include="../Services/TavernExtensions.cs" />
+    <Compile Include="../Services/TavernLease.cs" />
+    <Compile Include="../Services/TauriWindows.cs" />
+    <Compile Include="../Services/DataDirMigration.cs" />
+    <Compile Include="../Services/Pm2Migration.cs" />
+    <Compile Include="../Services/DirectoryMover.cs" />
+    <Compile Include="../Services/TavernInstances.cs" />
     <Compile Include="../Services/PageWheel.cs" />
+    <Compile Include="../Services/TourBounds.cs" />
+    <Compile Include="../Services/TourChapter.cs" />
+    <EmbeddedResource Include="../Views/*Page.xaml" LogicalName="Tour.%(Filename).xaml" WithCulture="false" />
     <Compile Include="../Services/SingleFlight.cs" />
     <Compile Include="../Services/TavernActionState.cs" />
     <Compile Include="../Services/TavernPortState.cs" />

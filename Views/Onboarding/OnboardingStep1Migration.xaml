@@ -101,6 +101,33 @@
             </StackPanel>
         </StackPanel>
 
+        <!-- Standalone TauriTavern profiles are not SillyTavern GUI data. -->
+        <Border x:Name="TauriPanel" Style="{StaticResource CardStyle}" Padding="18" Visibility="Collapsed">
+            <StackPanel Spacing="12">
+                <TextBlock x:Name="TauriStatus" Style="{StaticResource CellTitleTextStyle}" TextWrapping="Wrap" />
+                <TextBlock x:Name="TauriSource" Style="{StaticResource FootnoteTextStyle}" TextWrapping="Wrap" />
+                <StackPanel x:Name="TauriPreview" Spacing="6" Visibility="Collapsed">
+                    <TextBlock x:Name="TauriSummary" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock controls:Loc.Text="Setup.S1.TT.Destination" TextWrapping="Wrap" />
+                    <TextBlock x:Name="TauriTarget" Style="{StaticResource FootnoteTextStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="TauriReplace" controls:Loc.Text="Setup.S1.TT.Replace" TextWrapping="Wrap" />
+                    <Expander x:Name="TauriFiles" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                        Expanding="TauriFiles_Expanding">
+                        <Expander.Header><TextBlock controls:Loc.Text="Setup.S1.TT.Files" /></Expander.Header>
+                        <ScrollViewer MaxHeight="150" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="TauriFileRows" Spacing="1" />
+                        </ScrollViewer>
+                    </Expander>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="TauriRescan" controls:Loc.Content="Setup.S1.Rescan" Click="TauriRescan_Click" />
+                    <Button x:Name="TauriImport" controls:Loc.Content="Setup.S1.TT.Action" Click="TauriImport_Click"
+                        Style="{StaticResource AccentActionButtonStyle}" Visibility="Collapsed" />
+                </StackPanel>
+                <ProgressBar x:Name="TauriProgress" Height="4" Visibility="Collapsed" />
+            </StackPanel>
+        </Border>
+
         <!--  ==================== 从旧版本迁移 ====================  -->
         <StackPanel
             x:Name="LegacyPanel"

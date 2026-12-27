@@ -140,7 +140,7 @@ namespace AstraBrew_Launcher.Services
         public static string LegacyRoot => AppPaths.DefaultRoot;
 
         /// <summary>GUI 迁移的目标：设置里那个「全局数据目录」。</summary>
-        public static string GuiTargetRoot => GlobalTavernConfig.GlobalDataRoot;
+        public static string GuiTargetRoot => SharedTavernData.Current.SillyProfile;
 
         // ==================== 计划 ====================
 
@@ -189,7 +189,8 @@ namespace AstraBrew_Launcher.Services
         /// </summary>
         public static MigrationPlan PlanGui(string sourceRoot)
         {
-            string target = GuiTargetRoot;
+            var layout = SharedTavernData.Current;
+            string target = layout.SillyProfile;
 
             if (!Directory.Exists(sourceRoot))
             {
@@ -199,7 +200,9 @@ namespace AstraBrew_Launcher.Services
             string sourceFull = Path.GetFullPath(sourceRoot).TrimEnd(Path.DirectorySeparatorChar);
             string targetFull = Path.GetFullPath(target).TrimEnd(Path.DirectorySeparatorChar);
 
-            if (string.Equals(sourceFull, targetFull, StringComparison.OrdinalIgnoreCase)
+            if (DataDirMigration.IsSame(sourceFull, layout.Resources) || DataDirMigration.IsNested(sourceFull, layout.Resources)
+                || DataDirMigration.IsNested(layout.Resources, sourceFull)
+                || string.Equals(sourceFull, targetFull, StringComparison.OrdinalIgnoreCase)
                 || targetFull.StartsWith(sourceFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
                 || sourceFull.StartsWith(targetFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             {
@@ -219,7 +222,7 @@ namespace AstraBrew_Launcher.Services
 
             try
             {
-                foreach (string file in Directory.EnumerateFiles(sourceRoot, "*", SearchOption.AllDirectories))
+                foreach (string file in Directory.EnumerateFiles(sourceRoot, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false }))
                 {
                     string relative = Path.GetRelativePath(sourceRoot, file);
 
@@ -229,7 +232,7 @@ namespace AstraBrew_Launcher.Services
                     }
 
                     long size = new FileInfo(file).Length;
-                    string destination = Path.Combine(target, relative);
+                    string destination = layout.SillyImportPath(relative, preview: true);
 
                     FileAction action;
 
@@ -261,12 +264,12 @@ namespace AstraBrew_Launcher.Services
                 }
 
                 // 空目录（chats/、groups/ 刚建还没内容）也要建出来，否则酒馆会以为没有对应目录
-                foreach (string dir in Directory.EnumerateDirectories(sourceRoot, "*", SearchOption.AllDirectories))
+                foreach (string dir in Directory.EnumerateDirectories(sourceRoot, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false }))
                 {
                     string relative = Path.GetRelativePath(sourceRoot, dir);
 
                     if (!ShouldSkip(relative)
-                        && !Directory.Exists(Path.Combine(target, relative))
+                        && !Directory.Exists(layout.SillyImportPath(relative + Path.DirectorySeparatorChar, preview: true))
                         && !Directory.EnumerateFileSystemEntries(dir).Any())
                     {
                         entries.Add(new MigrationEntry(relative + Path.DirectorySeparatorChar, 0, FileAction.New));
@@ -286,6 +289,7 @@ namespace AstraBrew_Launcher.Services
             }
 
             notices.Add(L.F("Mg.Target", target));
+            notices.Add(L.F("Mg.SharedTarget", layout.Resources));
 
             return new MigrationPlan(
                 MigrationSource.LauncherGui,
@@ -449,10 +453,10 @@ namespace AstraBrew_Launcher.Services
             var clock = Stopwatch.StartNew();
 
             string target = plan.TargetRoot;
-            string backupRoot = Path.Combine(target, BackupPrefix + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+            string backupRoot = Path.Combine(target, BackupPrefix + Guid.NewGuid().ToString("N"));
             string journalPath = Path.Combine(target, JournalName);
 
-            var journal = new List<(string Relative, bool Created, bool BackedUp)>();
+            var journal = new List<(string Relative, string Destination, bool Created, bool BackedUp)>();
             var pending = plan.Entries.Where(entry => entry.Action != FileAction.Skip).ToList();
 
             int done = 0;
@@ -460,10 +464,18 @@ namespace AstraBrew_Launcher.Services
             int overwritten = 0;
             long bytesDone = 0;
 
+            IDisposable? lease = null;
+            bool started = false;
             try
             {
-                Directory.CreateDirectory(target);
+                lease = TavernLease.Enter();
+                TavernLease.CheckIdle();
+                if (Pm2Service.HasActiveTavern()) throw new IOException(L.Get("Versions.TT.Busy"));
+                var layout = SharedTavernData.Current;
+                if (!DataDirMigration.IsSame(target, layout.SillyProfile)) throw new IOException(L.Get("Mg.Overlap"));
+                layout.Prepare(TavernEngine.SillyTavern, token);
                 Directory.CreateDirectory(backupRoot);
+                started = true;
 
                 using var writer = new StreamWriter(journalPath, append: false, Encoding.UTF8);
 
@@ -471,7 +483,7 @@ namespace AstraBrew_Launcher.Services
                 {
                     token.ThrowIfCancellationRequested();
 
-                    string destination = Path.Combine(target, entry.RelativePath);
+                    string destination = layout.SillyImportPath(entry.RelativePath, preview: false);
 
                     if (entry.RelativePath.EndsWith(Path.DirectorySeparatorChar))
                     {
@@ -496,7 +508,9 @@ namespace AstraBrew_Launcher.Services
                         backed = true;
                     }
 
-                    File.Copy(source, destination, overwrite: true);
+                    if (backed) journal.Add((entry.RelativePath, destination, false, true));
+                    File.Copy(source, destination, overwrite: false);
+                    if (!backed) journal.Add((entry.RelativePath, destination, true, false));
 
                     if (entry.Action == FileAction.Overwrite)
                     {
@@ -507,7 +521,6 @@ namespace AstraBrew_Launcher.Services
                         copied++;
                     }
 
-                    journal.Add((entry.RelativePath, entry.Action == FileAction.New, backed));
                     writer.WriteLine($"{entry.Action}|{entry.RelativePath}");
                     writer.Flush();
 
@@ -550,12 +563,12 @@ namespace AstraBrew_Launcher.Services
             }
             catch (OperationCanceledException)
             {
-                RollbackGui(target, backupRoot, journal, journalPath);
+                if (started) RollbackGui(backupRoot, journal, journalPath);
                 return new MigrationResult(false, 0, 0, 0, 0, backupRoot, L.Get("Mg.RolledBack"));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                RollbackGui(target, backupRoot, journal, journalPath);
+                if (started) RollbackGui(backupRoot, journal, journalPath);
 
                 return new MigrationResult(
                     false,
@@ -568,18 +581,18 @@ namespace AstraBrew_Launcher.Services
                         ? L.Get("Mg.Busy.Tavern")
                         : GitCommand.FirstLine(ex.Message));
             }
+            finally { lease?.Dispose(); }
         }, token);
 
         private static void RollbackGui(
-            string target,
             string backupRoot,
-            List<(string Relative, bool Created, bool BackedUp)> journal,
+            List<(string Relative, string Destination, bool Created, bool BackedUp)> journal,
             string journalPath)
         {
+            bool restored = true;
             for (int index = journal.Count - 1; index >= 0; index--)
             {
-                (string relative, bool created, bool backedUp) = journal[index];
-                string destination = Path.Combine(target, relative);
+                (string relative, string destination, bool created, bool backedUp) = journal[index];
 
                 try
                 {
@@ -601,10 +614,12 @@ namespace AstraBrew_Launcher.Services
                 }
                 catch (Exception)
                 {
-                    // 回滚尽量做，个别文件失败不该让「还剩下什么」更难看
+                    // Keep the backup and journal if any original could not be restored.
+                    restored = false;
                 }
             }
 
+            if (!restored) return;
             TempDir.Delete(backupRoot);
 
             try

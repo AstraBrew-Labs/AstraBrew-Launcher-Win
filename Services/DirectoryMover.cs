@@ -100,8 +100,19 @@ namespace AstraBrew_Launcher.Services
         /// <summary>逐个复制到目标、再把源删掉；失败按记账逆序回滚，源目录保持完整。</summary>
         private static void MoveDirectoryByCopy(string source, string target, Action<long>? onCopied = null)
         {
-            string[] directories = Directory.GetDirectories(source, "*", SearchOption.AllDirectories);
-            string[] files = Directory.GetFiles(source, "*", SearchOption.AllDirectories);
+            // Do not follow junctions during a copy-and-delete move. Managed library links are
+            // detached by DataDirMigration; any remaining reparse point belongs to the user.
+            var directories = new List<string>();
+            var files = new List<string>();
+            void Collect(string path)
+            {
+                var attributes = File.GetAttributes(path);
+                if (attributes.HasFlag(FileAttributes.ReparsePoint)) throw new IOException(L.F("Versions.TT.Conflict", path));
+                if (!attributes.HasFlag(FileAttributes.Directory)) { files.Add(path); return; }
+                if (path != source) directories.Add(path);
+                foreach (var child in Directory.EnumerateFileSystemEntries(path)) Collect(child);
+            }
+            Collect(source);
 
             var createdDirectories = new List<string>();
             var movedFiles = new List<(string From, string To, bool SourceRemoved)>();

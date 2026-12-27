@@ -60,7 +60,10 @@ internal static class Log
             // 日志写不了也不能挡住更新
         }
 
-        Info($"updater start pid={Environment.ProcessId} args={string.Join(' ', Environment.GetCommandLineArgs().Skip(1))}");
+        string[] args = Environment.GetCommandLineArgs();
+        Info(args.Contains("--handoff")
+            ? $"migration start pid={Environment.ProcessId}"
+            : $"updater start pid={Environment.ProcessId} args={string.Join(' ', args.Skip(1))}");
     }
 
     public static void Info(string message) => Write("INFO", message);

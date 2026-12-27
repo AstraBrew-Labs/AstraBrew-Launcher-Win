@@ -621,7 +621,7 @@ namespace AstraBrew_Launcher.Services
         }
 
         /// <summary>把随包分发的更新器复制到版本目录再运行——便携版要整目录改名，不能从程序目录里跑它。</summary>
-        private static string? TryPrepareUpdater(string versionDir)
+        internal static string? TryPrepareUpdater(string versionDir)
         {
             try
             {

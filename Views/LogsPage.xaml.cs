@@ -136,8 +136,19 @@ namespace AstraBrew_Launcher.Views
 
         // ==================== 生命周期 ====================
 
+        internal bool TourPreview { get; init; }
+
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
+            if (TourPreview)
+            {
+                ApplyStaticState();
+                ApplyPlaceholders();
+                BuildSourceNav();
+                UpdateCount();
+                return;
+            }
+
             _loaded = true;
 
             ApplyStaticState();

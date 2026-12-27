@@ -1,0 +1,49 @@
+<UserControl x:Class="AstraBrew_Launcher.Views.Onboarding.TauriSetupStep"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:AstraBrew_Launcher.Views.Controls">
+    <StackPanel Spacing="14">
+        <Border x:Name="CheckCard" Style="{StaticResource CardStyle}" Padding="20">
+            <StackPanel Spacing="14">
+                <Grid ColumnSpacing="14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="42" Height="42" CornerRadius="12" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                        <FontIcon x:Name="CheckIcon" FontSize="20" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                        <TextBlock x:Name="Title" Style="{StaticResource CardTitleTextStyle}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="Detail" Style="{StaticResource PageSubtitleTextStyle}" />
+                    </StackPanel>
+                    <Button x:Name="Retry" Grid.Column="2" controls:Loc.Content="Common.Refresh" Click="Retry_Click" />
+                </Grid>
+                <ProgressBar x:Name="ProbeBar" Visibility="Collapsed" IsIndeterminate="True" />
+                <TextBlock x:Name="Problem" Visibility="Collapsed" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                           Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+            </StackPanel>
+        </Border>
+        <StackPanel x:Name="DataOptions" Visibility="Collapsed" Spacing="12">
+            <Border Style="{StaticResource CardStyle}" Padding="16,10">
+                <RadioButton x:Name="Shared" controls:Loc.Name="Setup.TT.Shared.Title" GroupName="TauriDataMode" Checked="Mode_Changed" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <StackPanel Spacing="6" Margin="6,6,0,6">
+                        <TextBlock controls:Loc.Text="Setup.TT.Shared.Title" Style="{StaticResource CardTitleTextStyle}" TextWrapping="Wrap" />
+                        <TextBlock controls:Loc.Text="Setup.TT.Shared.Hint" Style="{StaticResource PageSubtitleTextStyle}" />
+                    </StackPanel>
+                </RadioButton>
+            </Border>
+            <Border Style="{StaticResource CardStyle}" Padding="16,10">
+                <RadioButton x:Name="Private" controls:Loc.Name="Setup.TT.Private.Title" GroupName="TauriDataMode" Checked="Mode_Changed" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <StackPanel Spacing="6" Margin="6,6,0,6">
+                        <TextBlock controls:Loc.Text="Setup.TT.Private.Title" Style="{StaticResource CardTitleTextStyle}" TextWrapping="Wrap" />
+                        <TextBlock controls:Loc.Text="Versions.TT.Private" Style="{StaticResource PageSubtitleTextStyle}" />
+                    </StackPanel>
+                </RadioButton>
+            </Border>
+            <TextBlock x:Name="ResourcePath" Style="{StaticResource FieldHintTextStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+            <TextBlock x:Name="ImportedHint" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

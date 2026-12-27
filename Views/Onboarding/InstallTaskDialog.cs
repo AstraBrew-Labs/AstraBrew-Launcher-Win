@@ -117,7 +117,7 @@ namespace AstraBrew_Launcher.Views.Onboarding
             var dialog = new ContentDialog
             {
                 XamlRoot = root,
-                Title = L.Get("Setup.Dialog.Title"),
+                Title = L.Get(tasks.Count == 1 && (tasks[0].Release != null || tasks[0].Development) ? "Versions.TT.InstallTitle" : "Setup.Dialog.Title"),
                 Content = host,
                 DefaultButton = ContentDialogButton.None,
             };

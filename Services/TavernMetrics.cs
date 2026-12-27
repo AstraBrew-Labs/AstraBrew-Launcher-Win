@@ -37,9 +37,9 @@ namespace AstraBrew_Launcher.Services
     /// 指标采集。磁盘遍历要几百毫秒到几秒（安装目录里躺着 node_modules），
     /// 所以只在后台线程跑，调用方拿到结果再回 UI。
     /// </summary>
-    internal sealed record MetricsContext(string InstallRoot, string DataRoot)
+    internal sealed record MetricsContext(string InstallRoot, string DataRoot, string ProfileRoot, bool Native)
     {
-        internal static MetricsContext Current => new(TavernInstances.Current.Path, TavernRuntime.ResolveUserRoot());
+        internal static MetricsContext Current => new(TavernInstances.Current.Path, TavernRuntime.ResolveUserRoot(), TavernRuntime.ResolveProfileRoot(), TavernInstances.IsTauri);
     }
 
     public static class TavernMetricsService
@@ -68,16 +68,19 @@ namespace AstraBrew_Launcher.Services
         private static TavernMetrics Collect(MetricsContext context)
         {
             using var trace = new PerformanceTrace("metrics.scan");
-            var (installRoot, dataRoot) = context;
+            var (installRoot, dataRoot, profileRoot, native) = context;
+            // Before the first conversion the old engine profile is still authoritative for read-only statistics.
+            if (!Directory.Exists(dataRoot)) dataRoot = profileRoot;
+            string? nativeRoot = native ? profileRoot : null;
             int builtin = CountBuiltinExtensions(installRoot);
-            int thirdParty = CountThirdPartyExtensions(installRoot, dataRoot);
+            int thirdParty = CountThirdPartyExtensions(installRoot, dataRoot, nativeRoot);
 
             (int characters, long characterBytes) = CountCharacters(dataRoot);
 
-            long dataBytes = DirectorySize(dataRoot);
+            long dataBytes = DirectorySize(dataRoot) + (profileRoot != dataRoot ? DirectorySize(profileRoot) : 0);
             long installBytes = DirectorySize(installRoot);
 
-            (bool accessLogEnabled, int today) = CountTodayConnections(dataRoot);
+            (bool accessLogEnabled, int today) = nativeRoot == null ? CountTodayConnections(profileRoot) : (false,0);
 
             return new TavernMetrics(
                 builtin,
@@ -119,14 +122,14 @@ namespace AstraBrew_Launcher.Services
         /// 数据目录的 <c>extensions</c> 与 <c>default-user/extensions</c>（不同版本用过不同位置）。
         /// 同一份扩展可能同时存在于两处，按目录名去重。
         /// </summary>
-        private static int CountThirdPartyExtensions(string installRoot, string dataRoot)
+        private static int CountThirdPartyExtensions(string installRoot, string dataRoot, string? nativeRoot)
         {
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (string root in new[]
             {
-                Path.Combine(installRoot, "public", "scripts", "extensions", "third-party"),
-                Path.Combine(dataRoot, "extensions"),
+                nativeRoot != null ? Path.Combine(nativeRoot,"extensions","third-party") : Path.Combine(installRoot, "public", "scripts", "extensions", "third-party"),
+                nativeRoot != null ? "" : Path.Combine(dataRoot, "extensions"),
                 Path.Combine(dataRoot, "default-user", "extensions"),
             })
             {

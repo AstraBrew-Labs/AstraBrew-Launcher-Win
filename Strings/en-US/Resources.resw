@@ -296,13 +296,13 @@
     <value>Data location</value>
   </data>
   <data name="Settings.Row.DataLocation.Description" xml:space="preserve">
-    <value>Share cards across instances, or keep them separate.</value>
+    <value>Shared mode uses one library with separate settings for each engine. Per-instance mode keeps resources separate.</value>
   </data>
   <data name="Settings.Row.DataDir.Title" xml:space="preserve">
     <value>Default data folder</value>
   </data>
   <data name="Settings.Row.DataDir.Description" xml:space="preserve">
-    <value>Everything the launcher keeps: settings, built-in runtime, built-in tavern, cards, configs and logs; changing it moves all of it to the new place</value>
+    <value>Moves all settings, runtimes, instances, resources and logs. The launcher reopens automatically when done.</value>
   </data>
   <data name="Settings.Row.EchoCommands.Title" xml:space="preserve">
     <value>Show launch commands</value>
@@ -1183,17 +1183,89 @@
   <data name="Dashboard.Notify.Rescan.Missing" xml:space="preserve">
     <value>Found {0} local versions, {1} missing Node dependencies.</value>
   </data>
+  <data name="Setup.Welcome.Title" xml:space="preserve">
+    <value>Which tavern would you like to set up?</value>
+  </data>
+  <data name="Setup.Welcome.Hint" xml:space="preserve">
+    <value>You only need one. You can add the other later in Versions.</value>
+  </data>
+  <data name="Setup.Welcome.ST.Name" xml:space="preserve">
+    <value>Set up SillyTavern for browser, desktop or server use</value>
+  </data>
+  <data name="Setup.Welcome.TT.Name" xml:space="preserve">
+    <value>Set up TauriTavern as a standalone desktop app</value>
+  </data>
+  <data name="Setup.Welcome.ST.Description" xml:space="preserve">
+    <value>Chat in a browser or desktop window, or host a server.</value>
+  </data>
+  <data name="Setup.Welcome.TT.Description" xml:space="preserve">
+    <value>Open a native desktop window. No SillyTavern installation needed.</value>
+  </data>
+  <data name="Setup.Welcome.ST.Tools" xml:space="preserve">
+    <value>Use an existing instance or install with Node.js and Git</value>
+  </data>
+  <data name="Setup.Welcome.TT.Tools" xml:space="preserve">
+    <value>Desktop only · The portable app needs only WebView2</value>
+  </data>
+  <data name="Setup.Welcome.Later" xml:space="preserve">
+    <value>Set up later and open the launcher</value>
+  </data>
+  <data name="Setup.Action.ChangeEngine" xml:space="preserve">
+    <value>Change tavern</value>
+  </data>
+  <data name="Setup.TT.Step1.Title" xml:space="preserve">
+    <value>Import TauriTavern data</value>
+  </data>
+  <data name="Setup.TT.Step1.Hint" xml:space="preserve">
+    <value>Check for a standalone profile. Nothing is copied until you confirm.</value>
+  </data>
+  <data name="Setup.TT.Source.Checking" xml:space="preserve">
+    <value>Looking for compatible releases…</value>
+  </data>
+  <data name="Setup.TT.Source.Retry" xml:space="preserve">
+    <value>Refresh the list or check your connection.</value>
+  </data>
+  <data name="Setup.TT.Source.Installed" xml:space="preserve">
+    <value>{0} is installed. You can continue without a download.</value>
+  </data>
+  <data name="Setup.TT.Source.Empty" xml:space="preserve">
+    <value>No installable releases found</value>
+  </data>
+  <data name="Setup.TT.Runtime.Install" xml:space="preserve">
+    <value>Install WebView2</value>
+  </data>
+  <data name="Setup.TT.Runtime.Ready" xml:space="preserve">
+    <value>Ready to use. No other tools are needed for the portable edition.</value>
+  </data>
+  <data name="Setup.TT.Runtime.Missing" xml:space="preserve">
+    <value>The launcher will download and install the official runtime.</value>
+  </data>
+  <data name="Setup.TT.Install.Action" xml:space="preserve">
+    <value>Install TauriTavern</value>
+  </data>
+  <data name="Setup.TT.Shared.Title" xml:space="preserve">
+    <value>Shared library</value>
+  </data>
+  <data name="Setup.TT.Shared.Hint" xml:space="preserve">
+    <value>Share characters, chats, lorebooks and more. Edits and deletions affect both taverns. Settings and keys stay separate.</value>
+  </data>
+  <data name="Setup.TT.Private.Title" xml:space="preserve">
+    <value>Private library</value>
+  </data>
+  <data name="Setup.TT.Resource.Path" xml:space="preserve">
+    <value>Resource folder: {0}</value>
+  </data>
   <data name="Setup.Page.Badge" xml:space="preserve">
     <value>First run</value>
   </data>
   <data name="Setup.Page.Hint" xml:space="preserve">
-    <value>Every step can be skipped. Replay them later in Settings.</value>
+    <value>If you skip setup, you can install a tavern later in Versions.</value>
   </data>
   <data name="Setup.Step.Eyebrow" xml:space="preserve">
-    <value>Step {0} of {1}</value>
+    <value>{2}  ·  Step {0} of {1}</value>
   </data>
   <data name="Setup.Action.Skip" xml:space="preserve">
-    <value>Skip for now</value>
+    <value>Skip setup</value>
   </data>
   <data name="Setup.Action.Back" xml:space="preserve">
     <value>Back</value>
@@ -1208,28 +1280,28 @@
     <value>Finish</value>
   </data>
   <data name="Setup.Step1.Title" xml:space="preserve">
-    <value>Bring your old data over</value>
+    <value>Bring over your data</value>
   </data>
   <data name="Setup.Step1.Hint" xml:space="preserve">
-    <value>Old chats and characters can come along. Optional.</value>
+    <value>Import data from another launcher or an earlier AstraBrew version.</value>
   </data>
   <data name="Setup.Step2.Title" xml:space="preserve">
-    <value>Check the network first</value>
+    <value>Check download sources</value>
   </data>
   <data name="Setup.Step2.Hint" xml:space="preserve">
-    <value>Pages must load and downloads must work before installing.</value>
+    <value>Test your connection and choose a download source.</value>
   </data>
   <data name="Setup.Step3.Title" xml:space="preserve">
-    <value>Install the required tools</value>
+    <value>Prepare the runtime</value>
   </data>
   <data name="Setup.Step3.Hint" xml:space="preserve">
-    <value>The tavern needs a few tools before it can run.</value>
+    <value>Choose bundled tools or use the tools already on your PC.</value>
   </data>
   <data name="Setup.Step4.Title" xml:space="preserve">
-    <value>Pick a tavern to use</value>
+    <value>Add SillyTavern</value>
   </data>
   <data name="Setup.Step4.Hint" xml:space="preserve">
-    <value>Use what you have, or let the launcher install one.</value>
+    <value>Use a local installation or install the built-in version.</value>
   </data>
   <data name="Setup.Notify.Failed.Title" xml:space="preserve">
     <value>Couldn't prepare this step</value>
@@ -1817,28 +1889,28 @@
     <value>Installing</value>
   </data>
   <data name="Setup.Rail.Step1.Title" xml:space="preserve">
-    <value>Move data</value>
+    <value>Import data</value>
   </data>
   <data name="Setup.Rail.Step1.Subtitle" xml:space="preserve">
     <value>Optional</value>
   </data>
   <data name="Setup.Rail.Step2.Title" xml:space="preserve">
-    <value>Network</value>
+    <value>Download sources</value>
   </data>
   <data name="Setup.Rail.Step2.Subtitle" xml:space="preserve">
-    <value>Must work</value>
+    <value>Connection and speed</value>
   </data>
   <data name="Setup.Rail.Step3.Title" xml:space="preserve">
-    <value>Tools</value>
+    <value>Runtime</value>
   </data>
   <data name="Setup.Rail.Step3.Subtitle" xml:space="preserve">
-    <value>Must be ready</value>
+    <value>Bundled or system tools</value>
   </data>
   <data name="Setup.Rail.Step4.Title" xml:space="preserve">
-    <value>Pick tavern</value>
+    <value>Add an instance</value>
   </data>
   <data name="Setup.Rail.Step4.Subtitle" xml:space="preserve">
-    <value>Last step</value>
+    <value>Built-in or local</value>
   </data>
   <data name="Setup.Rail.State.Active" xml:space="preserve">
     <value>In progress</value>
@@ -1868,7 +1940,7 @@
     <value>Tidy up</value>
   </data>
   <data name="Setup.S1.Intro" xml:space="preserve">
-    <value>Skip with Next. Copying only copies and renames.</value>
+    <value>No data to bring over? Select Next.</value>
   </data>
   <data name="Setup.S3.Builtin.Title" xml:space="preserve">
     <value>Bundled</value>
@@ -1896,6 +1968,60 @@
   </data>
   <data name="Setup.S3.Help" xml:space="preserve">
     <value>What's missing?</value>
+  </data>
+  <data name="Setup.S1.TT.Empty" xml:space="preserve">
+    <value>No standalone TauriTavern profile found</value>
+  </data>
+  <data name="Setup.S1.TT.Found" xml:space="preserve">
+    <value>Import TauriTavern data?</value>
+  </data>
+  <data name="Setup.S1.TT.Summary" xml:space="preserve">
+    <value>Files: {0} · {1} · Originals kept</value>
+  </data>
+  <data name="Setup.S1.TT.Destination" xml:space="preserve">
+    <value>Copy into a private folder without changing shared resources.</value>
+  </data>
+  <data name="Setup.S1.TT.Replace" xml:space="preserve">
+    <value>Your existing isolated TT profile will be backed up and replaced.</value>
+  </data>
+  <data name="Setup.S1.TT.Action" xml:space="preserve">
+    <value>Import data</value>
+  </data>
+  <data name="Setup.S1.TT.Confirm" xml:space="preserve">
+    <value>Copy characters, chats, extensions, settings and API keys into the launcher. Originals stay intact. Setup will continue with TauriTavern in per-instance mode.
+
+From: {0}
+To: {1}</value>
+  </data>
+  <data name="Setup.S1.TT.ConfirmReplace" xml:space="preserve">
+    <value>Back up and replace the existing isolated TT profile without merging. This includes chats, extensions, settings and API keys. The source and ST stay unchanged. Setup will continue with TauriTavern in per-instance mode.
+
+From: {0}
+To: {1}</value>
+  </data>
+  <data name="Setup.S1.TT.Copying" xml:space="preserve">
+    <value>Copying and verifying data…</value>
+  </data>
+  <data name="Setup.S1.TT.Done" xml:space="preserve">
+    <value>Imported. Use per-instance mode for this TT profile.</value>
+  </data>
+  <data name="Setup.S1.TT.RestoreFailed" xml:space="preserve">
+    <value>Import failed. Your previous profile is preserved at: {0}</value>
+  </data>
+  <data name="Setup.S1.TT.Backup" xml:space="preserve">
+    <value>Previous TT profile backed up to: {0}</value>
+  </data>
+  <data name="Setup.S1.TT.Busy" xml:space="preserve">
+    <value>Exit TauriTavern from the system tray before importing.</value>
+  </data>
+  <data name="Setup.S1.TT.Changed" xml:space="preserve">
+    <value>The data changed or verification failed. Rescan before importing.</value>
+  </data>
+  <data name="Setup.S1.TT.Files" xml:space="preserve">
+    <value>Preview files</value>
+  </data>
+  <data name="Setup.S1.TT.ModeWarning" xml:space="preserve">
+    <value>Your import is in the per-instance profile. Global sharing will not use it.</value>
   </data>
   <data name="Setup.S1.Mode.Option.Count" xml:space="preserve">
     <value>2</value>
@@ -1934,10 +2060,10 @@
     <value>Versions</value>
   </data>
   <data name="Version.Page.Subtitle" xml:space="preserve">
-    <value>The built-in instance pins a single copy of the code, while local instances can coexist; switch, check dependencies, and tidy up folders here.</value>
+    <value>Install SillyTavern and TauriTavern side by side. Set the instance to use on the next launch.</value>
   </data>
   <data name="Version.Header.Current.Builtin" xml:space="preserve">
-    <value>Active · built-in {0}</value>
+    <value>Active · {0} {1}</value>
   </data>
   <data name="Version.Header.Current.Local" xml:space="preserve">
     <value>Active · local {0}</value>
@@ -1955,13 +2081,10 @@
     <value>Local instances</value>
   </data>
   <data name="Version.Tab.BuiltinLabel" xml:space="preserve">
-    <value>Built-in</value>
+    <value>Built-in versions</value>
   </data>
   <data name="Version.Tab.Builtin.Name" xml:space="preserve">
-    <value>Built-in instance</value>
-  </data>
-  <data name="Version.Tab.CountLabel" xml:space="preserve">
-    <value>Single</value>
+    <value>Built-in versions</value>
   </data>
   <data name="Version.Local.Card.Title" xml:space="preserve">
     <value>Local taverns found</value>
@@ -2042,7 +2165,7 @@
     <value>Instance switched</value>
   </data>
   <data name="Version.Local.Notify.Switched.Builtin" xml:space="preserve">
-    <value>Later launches will use the built-in instance {0}. Local instances stay in the list, so you can switch back anytime.</value>
+    <value>The next launch will use the built-in SillyTavern {0}.</value>
   </data>
   <data name="Version.Local.Notify.Switched.Local" xml:space="preserve">
     <value>Later launches will use local {0}, folder: {1}</value>
@@ -2140,11 +2263,8 @@
   <data name="Version.Import.Unreadable.Body" xml:space="preserve">
     <value>{0} was not found, or the current account cannot read it.</value>
   </data>
-  <data name="Version.Builtin.Card.Title" xml:space="preserve">
-    <value>Built-in tavern</value>
-  </data>
   <data name="Version.Builtin.Card.Detail" xml:space="preserve">
-    <value>The single copy of the code managed by the launcher. One instance only — no multi-open, no side-by-side versions.</value>
+    <value>Supports browser, desktop and server modes. Installation and updates require Git, Node.js and npm.</value>
   </data>
   <data name="Version.Builtin.State.Active" xml:space="preserve">
     <value>In use</value>
@@ -2159,7 +2279,7 @@
     <value>Deps needed</value>
   </data>
   <data name="Version.Builtin.Action.Use" xml:space="preserve">
-    <value>Use built-in</value>
+    <value>Set as current</value>
   </data>
   <data name="Version.Builtin.Current.Title" xml:space="preserve">
     <value>Current version</value>
@@ -2318,7 +2438,7 @@
     <value>The source is pulled from the channel chosen in Settings → Downloads, then Node dependencies are installed. Git and Node.js must be ready.</value>
   </data>
   <data name="Version.Builtin.Hint.NotActive" xml:space="preserve">
-    <value>Switching overwrites the code and reinstalls dependencies without changing the active instance. Afterwards click "Use built-in" at the top right to activate it.</value>
+    <value>Changing the version updates SillyTavern and reinstalls its dependencies without switching the active instance.</value>
   </data>
   <data name="Version.Builtin.Hint.Staging" xml:space="preserve">
     <value>The development build follows the staging branch; switching also overwrites the current code.</value>
@@ -2428,19 +2548,19 @@ Open Settings → Runtime, click the matching Install, then come back here and t
     <value>Node dependencies for the built-in {0} are in place; start it from the dashboard.</value>
   </data>
   <data name="Version.Done.Deps.Inactive" xml:space="preserve">
-    <value>Dependencies for the built-in {0} are in place; switch to the built-in instance to activate it.</value>
+    <value>SillyTavern {0} dependencies are ready. You can now set it as current.</value>
   </data>
   <data name="Version.Done.Switch.Active" xml:space="preserve">
     <value>The built-in instance now uses {0}; code and dependencies are both updated.</value>
   </data>
   <data name="Version.Done.Switch.Inactive" xml:space="preserve">
-    <value>The built-in code is now {0}; switch to the built-in instance to activate it.</value>
+    <value>SillyTavern switched to {0}. The active instance is unchanged.</value>
   </data>
   <data name="Version.Done.Install.Active" xml:space="preserve">
     <value>{0}. Dependencies are in place too; start it from the dashboard.</value>
   </data>
   <data name="Version.Done.Install.Inactive" xml:space="preserve">
-    <value>{0}. Switch to the built-in instance to activate it.</value>
+    <value>{0}. You can now set SillyTavern as current.</value>
   </data>
   <data name="Version.Done.ViewLog" xml:space="preserve">
     <value>View log</value>
@@ -2527,7 +2647,7 @@ Open Settings → Runtime, click the matching Install, then come back here and t
     <value>Local: {0} · built-in: 1 · active: {1} {2}.</value>
   </data>
   <data name="Version.Scope.Builtin" xml:space="preserve">
-    <value>built-in</value>
+    <value>Built-in SillyTavern</value>
   </data>
   <data name="Version.Scope.Local" xml:space="preserve">
     <value>local</value>
@@ -6088,6 +6208,9 @@ Merge: keep the current config and only add the keys it is missing.</value>
   <data name="Mg.Overwrite" xml:space="preserve">
     <value>The target already has {0} files with the same names; they will be overwritten after you confirm (a backup is taken first).</value>
   </data>
+  <data name="Mg.SharedTarget" xml:space="preserve">
+    <value>Shared resources: {0}</value>
+  </data>
   <data name="Mg.Target" xml:space="preserve">
     <value>Migration target: {0}</value>
   </data>
@@ -7037,13 +7160,13 @@ Merge: keep the current config and only add the keys it is missing.</value>
     <value>Tavern config</value>
   </data>
   <data name="Setup.Step5.Hint" xml:space="preserve">
-    <value>Create config.yaml — port, models and extensions are read from it.</value>
+    <value>Check the configuration file and create it if needed.</value>
   </data>
   <data name="Setup.Rail.Step5.Title" xml:space="preserve">
     <value>Tavern config</value>
   </data>
   <data name="Setup.Rail.Step5.Subtitle" xml:space="preserve">
-    <value>Create the config file</value>
+    <value>Check configuration</value>
   </data>
   <data name="Setup.S5.Found.Title" xml:space="preserve">
     <value>Config file found</value>
@@ -7412,7 +7535,16 @@ Merge: keep the current config and only add the keys it is missing.</value>
     <value>Developer</value>
   </data>
   <data name="Settings.Group.Dev.Hint" xml:space="preserve">
-    <value>Diagnostics switches. Leave them alone for normal use.</value>
+    <value>Replay the tour or show command windows for troubleshooting.</value>
+  </data>
+  <data name="Settings.Row.LauncherTour.Title" xml:space="preserve">
+    <value>Launcher tour</value>
+  </data>
+  <data name="Settings.Row.LauncherTour.Description" xml:space="preserve">
+    <value>Explore the launcher chapter by chapter, starting at the dashboard. This won’t reinstall your tavern or change settings.</value>
+  </data>
+  <data name="Settings.Row.LauncherTour.Action" xml:space="preserve">
+    <value>Replay tour</value>
   </data>
   <data name="Settings.Row.ShowCommandWindows.Title" xml:space="preserve">
     <value>Show console windows for commands</value>
@@ -7459,69 +7591,23 @@ Merge: keep the current config and only add the keys it is missing.</value>
   <data name="Settings.Row.DataDir.PickTitle" xml:space="preserve">
     <value>Choose data folder</value>
   </data>
-  <data name="DataDir.Progress.Title" xml:space="preserve">
-
-    <value>Moving your data</value>
-
-  </data>
-
-  <data name="DataDir.Progress.Subtitle" xml:space="preserve">
-
-    <value>The launcher stays open; the change takes effect as soon as it finishes</value>
-
-  </data>
-
-  <data name="DataDir.Progress.Preparing" xml:space="preserve">
-
-    <value>Counting files to move…</value>
-
-  </data>
-
-  <data name="DataDir.Progress.Item" xml:space="preserve">
-
-    <value>Moving: {0}</value>
-
-  </data>
-
-  <data name="DataDir.Progress.Finishing" xml:space="preserve">
-
-    <value>Finishing up…</value>
-
-  </data>
-
   <data name="DataDir.ErrorOk" xml:space="preserve">
 
     <value>OK</value>
 
   </data>
 
-  <data name="DataDir.MoveError.Generic" xml:space="preserve">
-
-    <value>Unknown error</value>
-
+  <data name="Settings.Migration.Pm2Busy.Hint" xml:space="preserve">
+    <value>PM2 (PID {0}) still has registered apps. Stop the tavern and check other PM2 apps. Retry when the list is empty.</value>
   </data>
-
-  <data name="DataDir.MoveError.HelperExited" xml:space="preserve">
-
-    <value>The move helper exited unexpectedly.</value>
-
+  <data name="Settings.Migration.Pm2Unknown.Hint" xml:space="preserve">
+    <value>Could not verify that PM2 (PID {0}) is idle. Check whether it belongs to this launcher and whether the launcher can access it, then retry.</value>
   </data>
-
-  <data name="DataDir.Done.AdminSubtitle" xml:space="preserve">
-    <value>The new folder needs administrator rights</value>
+  <data name="Settings.Migration.Pm2Exit.Hint" xml:space="preserve">
+    <value>PM2 (PID {0}) has not exited. Wait a moment or check the background process, then retry.</value>
   </data>
-  <data name="DataDir.Done.AdminBody" xml:space="preserve">
-    <value>Your data is now at: {0}
-Only administrators can write to the new folder. Click below to reopen the launcher as administrator.</value>
-  </data>
-  <data name="DataDir.Done.RestartAdmin" xml:space="preserve">
-    <value>Reopen as administrator</value>
-  </data>
-  <data name="DataDir.RelaunchAdmin.Failed.Title" xml:space="preserve">
-    <value>Reopen as administrator</value>
-  </data>
-  <data name="DataDir.RelaunchAdmin.Failed.Body" xml:space="preserve">
-    <value>Your data is now in the new folder. It needs administrator rights — open the launcher as administrator manually, otherwise settings and logs can't be written.</value>
+  <data name="Settings.Migration.NodeBusy.Hint" xml:space="preserve">
+    <value>Node.js in the data folder is still running (PID {0}). Close the program using it, then retry.</value>
   </data>
   <data name="DataDir.Confirm.Title" xml:space="preserve">
     <value>Change data folder</value>
@@ -7533,10 +7619,10 @@ Only administrators can write to the new folder. Click below to reopen the launc
     <value>From: {0}
 To: {1}
 
-Everything the launcher keeps (settings, built-in runtime, built-in tavern, data, logs and more) is moved to the new folder (not copied; nothing is left behind). The launcher stays open while it moves and switches over as soon as it's done.</value>
+The launcher will close and a separate window will show progress. All settings, runtimes, tavern instances, resources and logs will move to the new folder. No copy will remain in the old folder. The launcher will reopen automatically.</value>
   </data>
   <data name="DataDir.Confirm.Move" xml:space="preserve">
-    <value>Move data</value>
+    <value>Close and move</value>
   </data>
   <data name="DataDir.MoveError.Subtitle" xml:space="preserve">
 
@@ -7547,16 +7633,6 @@ Everything the launcher keeps (settings, built-in runtime, built-in tavern, data
   <data name="DataDir.MoveError.Body" xml:space="preserve">
     <value>Couldn't move the data to the new folder; the old location is unchanged.
 {0}</value>
-  </data>
-  <data name="DataDir.Done.Title" xml:space="preserve">
-    <value>Data folder changed</value>
-  </data>
-  <data name="DataDir.Done.Subtitle" xml:space="preserve">
-    <value>Takes effect immediately — no restart needed</value>
-  </data>
-  <data name="DataDir.Done.Body" xml:space="preserve">
-    <value>Your data is now at: {0}
-Cards, configs, instances and the built-in runtime all load from the new location.</value>
   </data>
   <data name="DataDir.Notify.Nested.Title" xml:space="preserve">
     <value>Invalid folder</value>
@@ -7584,12 +7660,6 @@ Cards, configs, instances and the built-in runtime all load from the new locatio
   </data>
   <data name="DataDir.Notify.Failed.Title" xml:space="preserve">
     <value>Move failed</value>
-  </data>
-  <data name="DataDir.Notify.RegistryFail.Title" xml:space="preserve">
-    <value>Couldn't save the setting</value>
-  </data>
-  <data name="DataDir.Notify.RegistryFail.Body" xml:space="preserve">
-    <value>Data was moved to {0}, but writing the registry failed: {1}. Check permissions and try again.</value>
   </data>
   <data name="Run.Log.Pm2Elevate" xml:space="preserve">
     <value>Stopped the non-elevated PM2 daemon; the tavern will start with administrator rights</value>
@@ -7678,4 +7748,555 @@ Cards, configs, instances and the built-in runtime all load from the new locatio
   <data name="Settings.Font.Item.System" xml:space="preserve">
     <value>System default</value>
   </data>
+  <data name="Versions.TT.Engine" xml:space="preserve">
+    <value>Choose a tavern engine</value>
+  </data>
+  <data name="Versions.TT.Desktop" xml:space="preserve">
+    <value>Native desktop mode only. Requires WebView2, but not Node.js or Git.</value>
+  </data>
+  <data name="Versions.TT.Native" xml:space="preserve">
+    <value>TauriTavern desktop window</value>
+  </data>
+  <data name="Versions.TT.NoAsset" xml:space="preserve">
+    <value>No compatible portable release for Windows {0}</value>
+  </data>
+  <data name="Versions.TT.NoDigest" xml:space="preserve">
+    <value>Installation requires a published SHA-256 checksum.</value>
+  </data>
+  <data name="Versions.TT.Invalid" xml:space="preserve">
+    <value>The file could not be verified. Download it again.</value>
+  </data>
+  <data name="Versions.TT.Conflict" xml:space="preserve">
+    <value>Stopped to protect your data. Check the path or configuration at {0}.</value>
+  </data>
+  <data name="Versions.TT.Space" xml:space="preserve">
+    <value>Not enough space to back up shared resources. Free some space or use instance data.</value>
+  </data>
+  <data name="Versions.TT.Busy" xml:space="preserve">
+    <value>Stop the tavern and wait for other launcher operations to finish.</value>
+  </data>
+  <data name="Versions.TT.WebInstall" xml:space="preserve">
+    <value>Installing WebView2</value>
+  </data>
+  <data name="Versions.TT.WebError" xml:space="preserve">
+    <value>WebView2 is still unavailable after installation (exit code {0}).</value>
+  </data>
+  <data name="Versions.TT.Releases" xml:space="preserve">
+    <value>Available releases</value>
+  </data>
+  <data name="Versions.TT.InstallTitle" xml:space="preserve">
+    <value>Install TauriTavern</value>
+  </data>
+  <data name="Versions.TT.Use" xml:space="preserve">
+    <value>Use this version</value>
+  </data>
+  <data name="Versions.TT.Folder" xml:space="preserve">
+    <value>Open install folder</value>
+  </data>
+  <data name="Versions.TT.Uninstall" xml:space="preserve">
+    <value>Uninstall TauriTavern</value>
+  </data>
+  <data name="Versions.TT.KeepData" xml:space="preserve">
+    <value>Only the managed application will be removed. Tavern data, settings and backups will be kept.</value>
+  </data>
+  <data name="Versions.TT.Update" xml:space="preserve">
+    <value>Update</value>
+  </data>
+  <data name="Versions.TT.Switch" xml:space="preserve">
+    <value>Switch version</value>
+  </data>
+  <data name="Versions.TT.Recommended" xml:space="preserve">
+    <value>{0} · Recommended stable</value>
+  </data>
+  <data name="Versions.TT.Select" xml:space="preserve">
+    <value>Install and select TauriTavern to continue.</value>
+  </data>
+  <data name="Versions.TT.Prepare" xml:space="preserve">
+    <value>Preparing tavern data</value>
+  </data>
+  <data name="Versions.TT.Window" xml:space="preserve">
+    <value>Waiting for the TauriTavern window</value>
+  </data>
+  <data name="Versions.TT.OtherTitle" xml:space="preserve">
+    <value>Exit the other TauriTavern first</value>
+  </data>
+  <data name="Versions.TT.OtherInstance" xml:space="preserve">
+    <value>Another copy of TauriTavern is running (PID {0}):
+{1}
+
+It will not load the launcher’s data directory. Save your work, right-click the TauriTavern icon in the system tray, choose Exit, then retry. Closing the window may leave it running in the tray.</value>
+  </data>
+  <data name="Versions.TT.NoWindow" xml:space="preserve">
+    <value>TauriTavern exited before its main window opened. Check the system tray for another copy of TauriTavern and retry.</value>
+  </data>
+  <data name="Versions.TT.WindowReady" xml:space="preserve">
+    <value>TauriTavern window ready (PID {0}). Data directory: {1}</value>
+  </data>
+  <data name="Versions.TT.Launched" xml:space="preserve">
+    <value>Created TauriTavern startup process (PID {0}). Waiting for the main window.</value>
+  </data>
+  <data name="Versions.TT.Adopt" xml:space="preserve">
+    <value>Reconnected to TauriTavern (PID {0})</value>
+  </data>
+  <data name="Versions.TT.Exit" xml:space="preserve">
+    <value>TauriTavern exited with code {0}</value>
+  </data>
+  <data name="Versions.TT.StopTitle" xml:space="preserve">
+    <value>Close TauriTavern?</value>
+  </data>
+  <data name="Versions.TT.NormalAction" xml:space="preserve">
+    <value>Close normally</value>
+  </data>
+  <data name="Versions.TT.ForceAction" xml:space="preserve">
+    <value>Force close</value>
+  </data>
+  <data name="Versions.TT.ForceRestart" xml:space="preserve">
+    <value>Force restart</value>
+  </data>
+  <data name="Versions.TT.ForceTitle" xml:space="preserve">
+    <value>Force close TauriTavern?</value>
+  </data>
+  <data name="Versions.TT.StillRunning" xml:space="preserve">
+    <value>TauriTavern is still running</value>
+  </data>
+  <data name="Versions.TT.ForceBody" xml:space="preserve">
+    <value>This will immediately end the managed TauriTavern session (PID {0}) and its related processes. Unsaved chats and settings may be lost. If the window is in the system tray, you can cancel and exit from the tray instead.</value>
+  </data>
+  <data name="Versions.TT.ForceLog" xml:space="preserve">
+    <value>Force closing TauriTavern (PID {0})…</value>
+  </data>
+  <data name="Versions.TT.ForceFailed" xml:space="preserve">
+    <value>Could not confirm TauriTavern has exited. Check the process and retry.</value>
+  </data>
+  <data name="Versions.TT.StopChanged" xml:space="preserve">
+    <value>The managed process has changed. Force close was canceled. Check the current process and retry.</value>
+  </data>
+  <data name="Versions.TT.Stop" xml:space="preserve">
+    <value>A normal close requests that TauriTavern exit. If close to tray is enabled, it may keep running in the background.</value>
+  </data>
+  <data name="Versions.TT.Close" xml:space="preserve">
+    <value>TauriTavern is still running. Save your work and exit TauriTavern from the system tray.</value>
+  </data>
+  <data name="Versions.TT.Pid" xml:space="preserve">
+    <value>Process ID</value>
+  </data>
+  <data name="Versions.TT.Background" xml:space="preserve">
+    <value>Keep the TauriTavern window open and reconnect next time. No PM2 required.</value>
+  </data>
+  <data name="Versions.TT.First" xml:space="preserve">
+    <value>Share tavern resources</value>
+  </data>
+  <data name="Versions.TT.Sharing" xml:space="preserve">
+    <value>The library lives in data\shared and works with either engine alone. Both engines share cards, chats, groups, lorebooks, presets, user extensions, backgrounds, themes, quick replies, templates and assets. Edits and deletions affect both. Existing resources are backed up once before first launch. Settings, keys and global regex scripts stay separate. Configure your connections in each app.</value>
+  </data>
+  <data name="Versions.TT.Backup" xml:space="preserve">
+    <value>Back up and share</value>
+  </data>
+  <data name="Versions.TT.Isolated" xml:space="preserve">
+    <value>Use separate data</value>
+  </data>
+  <data name="Versions.TT.Private" xml:space="preserve">
+    <value>Use TauriTavern’s own resources and settings. Global data will not be merged or deleted.</value>
+  </data>
+  <data name="Versions.TT.Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Versions.TT.Logs" xml:space="preserve">
+    <value>Open logs</value>
+  </data>
+  <data name="Versions.TT.Paths" xml:space="preserve">
+    <value>Data: {0}&#10;Resources: {1}&#10;Backups: {2}</value>
+  </data>
+  <data name="Versions.TT.Found" xml:space="preserve">
+    <value>Found {0} compatible releases</value>
+  </data>
+  <data name="Setup.TT.Step2.Title" xml:space="preserve">
+    <value>Check download source</value>
+  </data>
+  <data name="Setup.TT.Step2.Short" xml:space="preserve">
+    <value>Check TT releases</value>
+  </data>
+  <data name="Setup.TT.Step2.Hint" xml:space="preserve">
+    <value>Find Windows portable releases for this PC.</value>
+  </data>
+  <data name="Setup.TT.Step3.Title" xml:space="preserve">
+    <value>Prepare the runtime</value>
+  </data>
+  <data name="Setup.TT.Step3.Short" xml:space="preserve">
+    <value>Check WebView2</value>
+  </data>
+  <data name="Setup.TT.Step3.Hint" xml:space="preserve">
+    <value>The desktop window uses Microsoft Edge WebView2 Runtime.</value>
+  </data>
+  <data name="Setup.TT.Step4.Title" xml:space="preserve">
+    <value>Install TauriTavern</value>
+  </data>
+  <data name="Setup.TT.Step4.Short" xml:space="preserve">
+    <value>Select a desktop build</value>
+  </data>
+  <data name="Setup.TT.Step4.Hint" xml:space="preserve">
+    <value>Choose a stable release for everyday use, or Canary to try new features.</value>
+  </data>
+  <data name="Setup.TT.Step5.Title" xml:space="preserve">
+    <value>Resource storage</value>
+  </data>
+  <data name="Setup.TT.Step5.Short" xml:space="preserve">
+    <value>Shared or separate</value>
+  </data>
+  <data name="Setup.TT.Step5.Hint" xml:space="preserve">
+    <value>Both options work without SillyTavern. You can change this in Settings.</value>
+  </data>
+  <data name="Versions.TT.NoWinGet" xml:space="preserve">
+    <value>WinGet is missing. Install or update App Installer from Microsoft Store, or install Microsoft Edge WebView2 Evergreen manually and try again.</value>
+  </data>
+  <data name="Versions.TT.InitSettings" xml:space="preserve">
+    <value>Start TauriTavern once, then close it before changing extension settings.</value>
+  </data>
+  <data name="Versions.TT.UpdateExtensions" xml:space="preserve">
+    <value>Updates are available for {0} extensions. Close TauriTavern first. Only fast-forward updates are allowed; local edits are not overwritten.</value>
+  </data>
+  <data name="Versions.TT.UpdateFailed" xml:space="preserve">
+    <value>Could not update {0}. Check your connection, tracking branch and local changes.</value>
+  </data>
+  <data name="Versions.TT.UpdatedExtensions" xml:space="preserve">
+    <value>Updated {0} extensions.</value>
+  </data>
+  <data name="Versions.TT.Stable" xml:space="preserve">
+    <value>Stable</value>
+  </data>
+  <data name="Versions.TT.Installed" xml:space="preserve">
+    <value>{0} · {1} · {2}</value>
+  </data>
+  <data name="Versions.TT.CheckFailed" xml:space="preserve">
+    <value>Could not read remote branches. Check your connection and Git repositories.</value>
+  </data>
+  <data name="Versions.TT.SlowWindow" xml:space="preserve">
+    <value>The process started but no window appeared. Stop it in the console before trying again.</value>
+  </data>
+  <data name="Versions.TT.Card.Canary" xml:space="preserve">
+    <value>Canary</value>
+  </data>
+  <data name="Versions.TT.Card.Footer" xml:space="preserve">
+    <value>Switching replaces only TauriTavern. Your data and SillyTavern are unaffected.</value>
+  </data>
+  <data name="Versions.TT.Card.Hint" xml:space="preserve">
+    <value>WebView2 and the official portable build are checked before installation.</value>
+  </data>
+  <data name="Versions.TT.Card.Notes" xml:space="preserve">
+    <value>{0} release notes</value>
+  </data>
+  <data name="Versions.TT.Card.Empty" xml:space="preserve">
+    <value>No builds available for this channel</value>
+  </data>
+  <data name="Versions.TT.Card.Available" xml:space="preserve">
+    <value>New version: {0}</value>
+  </data>
+  <data name="Versions.TT.Card.WebStatus" xml:space="preserve">
+    <value>WebView2 · {0}</value>
+  </data>
+  <data name="Versions.TT.Dev.Label" xml:space="preserve">
+    <value>Development</value>
+  </data>
+  <data name="Versions.TT.Dev.Tools" xml:space="preserve">
+    <value>Desktop source build: WebView2, Git, Node.js 22.13+, pnpm 11, stable Rust and MSVC C++ tools required.</value>
+  </data>
+  <data name="Versions.TT.Dev.Hint" xml:space="preserve">
+    <value>The first local build may take a while. Follow progress in Console.</value>
+  </data>
+  <data name="Versions.TT.Dev.Source" xml:space="preserve">
+    <value>Tracking the dev branch</value>
+  </data>
+  <data name="Versions.TT.Dev.Install" xml:space="preserve">
+    <value>Install development build</value>
+  </data>
+  <data name="Versions.TT.Dev.Update" xml:space="preserve">
+    <value>Update source and dependencies</value>
+  </data>
+  <data name="Versions.TT.Dev.Continue" xml:space="preserve">
+    <value>Continue</value>
+  </data>
+  <data name="Versions.TT.Dev.Installed" xml:space="preserve">
+    <value>Installed {0}</value>
+  </data>
+  <data name="Versions.TT.Dev.Missing" xml:space="preserve">
+    <value>Could not find {0}. Install the development tools and restart the launcher.</value>
+  </data>
+  <data name="Versions.TT.Dev.NoBranch" xml:space="preserve">
+    <value>Cannot resolve a runnable TauriTavern dev branch. Check your network and download source.</value>
+  </data>
+  <data name="Versions.TT.Dev.Changed" xml:space="preserve">
+    <value>The dev branch changed during download. Refresh and try again.</value>
+  </data>
+  <data name="Versions.TT.Dev.Confirm" xml:space="preserve">
+    <value>This downloads the dev branch, runs pnpm install and starts TauriTavern with pnpm run tauri:dev. Only continue if you trust the repository and its dependencies.
+
+The first build requires Rust, MSVC C++ tools and extra disk space. Switching versions or uninstalling keeps source folders and the build cache.</value>
+  </data>
+  <data name="Versions.TT.Dev.Resolve" xml:space="preserve">
+    <value>Comparing dev branch commits…</value>
+  </data>
+  <data name="Versions.TT.Dev.Build" xml:space="preserve">
+    <value>Building TauriTavern · dev</value>
+  </data>
+  <data name="Versions.TT.Dev.Stop" xml:space="preserve">
+    <value>Cancel the TauriTavern development build or close its running window?</value>
+  </data>
+  <data name="Versions.TT.Dev.Mirror" xml:space="preserve">
+    <value>TauriTavern uses GitCode for mirror channels and falls back to GitHub for stale branches or missing portable builds.</value>
+  </data>
+  <data name="Versions.TT.Dev.Keep" xml:space="preserve">
+    <value>Remove TauriTavern and its downloaded portable build from the launcher. Keep data, settings, backups, source checkouts and build cache.</value>
+  </data>
+  <data name="Setup.Tour.Skip.Label" xml:space="preserve">
+    <value>Skip tour</value>
+  </data>
+  <data name="Setup.Tour.Skip.Hint" xml:space="preserve">
+    <value>Press Esc to exit. Replay in Settings → Advanced → Developer.</value>
+  </data>
+  <data name="Setup.Tour.Done.Label" xml:space="preserve">
+    <value>Finish tour</value>
+  </data>
+  <data name="Setup.Tour.Intro.Hint" xml:space="preserve">
+    <value>This is a read-only tour. Choose Next to move between pages. {0}</value>
+  </data>
+  <data name="Setup.Tour.Progress.Label" xml:space="preserve">
+    <value>{0} / {1}</value>
+  </data>
+  <data name="Setup.Tour.Launch.Title" xml:space="preserve">
+    <value>Start your tavern here</value>
+  </data>
+  <data name="Setup.Tour.Missing.Hint" xml:space="preserve">
+    <value>Install a tavern or add a local instance in Versions. Then return here and select Start service.</value>
+  </data>
+  <data name="Setup.Tour.Tauri.Hint" xml:space="preserve">
+    <value>Select Start service to open the TauriTavern desktop window. Use Open tavern to bring it back, or Stop to quit.</value>
+  </data>
+  <data name="Setup.Tour.Desktop.Hint" xml:space="preserve">
+    <value>Select Start service to open SillyTavern in a desktop window. Return here to reopen the window, restart or stop the service.</value>
+  </data>
+  <data name="Setup.Tour.Server.Hint" xml:space="preserve">
+    <value>Select Start service to run the SillyTavern server. Use Open tavern to see its address, or Stop to shut it down.</value>
+  </data>
+  <data name="Setup.Tour.Browser.Hint" xml:space="preserve">
+    <value>Select Start service to run SillyTavern. Closing the browser leaves the service running. Use Open tavern to return, or Stop to shut it down.</value>
+  </data>
+  <data name="Setup.Tour.Instance.Title" xml:space="preserve">
+    <value>Choose a tavern</value>
+  </data>
+  <data name="Setup.Tour.Instance.Hint" xml:space="preserve">
+    <value>Stop the tavern before switching instances in Tavern version. The title bar shows which one will start next.</value>
+  </data>
+  <data name="Setup.Tour.Add.Hint" xml:space="preserve">
+    <value>After you add a tavern, it appears in this list. Stop the running tavern before switching.</value>
+  </data>
+  <data name="Setup.Tour.Versions.Title" xml:space="preserve">
+    <value>Manage both taverns</value>
+  </data>
+  <data name="Setup.Tour.Versions.Hint" xml:space="preserve">
+    <value>Pick SillyTavern or TauriTavern under Built-in versions. Browsing does not switch your active tavern. Install it, then set it as current.</value>
+  </data>
+  <data name="Setup.Tour.Config.Title" xml:space="preserve">
+    <value>Check Tavern config</value>
+  </data>
+  <data name="Setup.Tour.TauriConfig.Hint" xml:space="preserve">
+    <value>TauriTavern runs in desktop mode only. Find its data and log folders in Tavern config. No port setup is needed.</value>
+  </data>
+  <data name="Setup.Tour.SillyConfig.Hint" xml:space="preserve">
+    <value>This is the SillyTavern port. If it is in use, stop the service, choose an available port, wait for the save, then start again.</value>
+  </data>
+  <data name="Setup.Tour.Resources.Title" xml:space="preserve">
+    <value>Import characters and lore</value>
+  </data>
+  <data name="Setup.Tour.Shared.Hint" xml:space="preserve">
+    <value>Switch between characters, world info, chats and presets. Shared storage is active. Deleting a shared item affects every tavern using it.</value>
+  </data>
+  <data name="Setup.Tour.Private.Hint" xml:space="preserve">
+    <value>Browse characters, world info, chats and presets. Storage is private to this instance, so imports won’t appear in other taverns.</value>
+  </data>
+  <data name="Setup.Tour.Extensions.Title" xml:space="preserve">
+    <value>Manage extensions</value>
+  </data>
+  <data name="Setup.Tour.TauriExtensions.Hint" xml:space="preserve">
+    <value>Search by name to update or disable an extension. TauriTavern manages front-end extensions only. Stop it before toggling them to avoid conflicting changes.</value>
+  </data>
+  <data name="Setup.Tour.SillyExtensions.Hint" xml:space="preserve">
+    <value>Search by name to update or disable an extension. If the interface breaks after installation, try disabling the most recent addition.</value>
+  </data>
+  <data name="Setup.Tour.Logs.Title" xml:space="preserve">
+    <value>Review past events</value>
+  </data>
+  <data name="Setup.Tour.Logs.Hint" xml:space="preserve">
+    <value>For download failures, check download logs under Launcher. For problems while running, open the tavern logs instead.</value>
+  </data>
+  <data name="Setup.Tour.Chapter.Label" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Setup.Tour.Chapters.Label" xml:space="preserve">
+    <value>Jump to a chapter</value>
+  </data>
+  <data name="Setup.Tour.Workbench.Label" xml:space="preserve">
+    <value>Workbench</value>
+  </data>
+  <data name="Setup.Tour.Sample.Name" xml:space="preserve">
+    <value>Astra · Example</value>
+  </data>
+  <data name="Setup.Tour.Sample.Label" xml:space="preserve">
+    <value>Tour example · Not saved to disk</value>
+  </data>
+  <data name="Setup.Tour.Sample.Description" xml:space="preserve">
+    <value>A tavern guide who collects stories from distant lands.</value>
+  </data>
+  <data name="Setup.Tour.Sample.Greeting" xml:space="preserve">
+    <value>Welcome! Where would you like to start?</value>
+  </data>
+  <data name="Setup.Tour.ReadOnly.Label" xml:space="preserve">
+    <value>Example</value>
+  </data>
+  <data name="Setup.Tour.Modes.Title" xml:space="preserve">
+    <value>Choose how to launch</value>
+  </data>
+  <data name="Setup.Tour.NativeMode.Hint" xml:space="preserve">
+    <value>TauriTavern opens in its own window. Switch back to SillyTavern to use your previous browser, desktop or server mode.</value>
+  </data>
+  <data name="Setup.Tour.SillyModes.Hint" xml:space="preserve">
+    <value>Use normal mode for a browser or desktop mode for a separate window. Choose server mode for other devices and check who can connect.</value>
+  </data>
+  <data name="Setup.Tour.Channels.Title" xml:space="preserve">
+    <value>Pick a release channel</value>
+  </data>
+  <data name="Setup.Tour.NativeChannels.Hint" xml:space="preserve">
+    <value>Use Stable for everyday use or Canary for testing. Development runs from source and needs extra tools. Stop the tavern before changing versions.</value>
+  </data>
+  <data name="Setup.Tour.SillyChannels.Hint" xml:space="preserve">
+    <value>Use Stable for everyday use or the development branch for testing. Stop the tavern, choose a version in the list, then confirm.</value>
+  </data>
+  <data name="Setup.Tour.Local.Title" xml:space="preserve">
+    <value>Already have SillyTavern?</value>
+  </data>
+  <data name="Setup.Tour.Local.Hint" xml:space="preserve">
+    <value>Scan for an existing SillyTavern installation or add its folder in Local instances. Install any missing dependencies, then set it as current. Built-in users can skip this.</value>
+  </data>
+  <data name="Setup.Tour.Location.Title" xml:space="preserve">
+    <value>Locate data and backups</value>
+  </data>
+  <data name="Setup.Tour.Location.Hint" xml:space="preserve">
+    <value>Check the data, resource and backup paths here. To change storage mode, stop the tavern first and follow the button to Settings.</value>
+  </data>
+  <data name="Setup.Tour.Access.Title" xml:space="preserve">
+    <value>Control access</value>
+  </data>
+  <data name="Setup.Tour.Access.Hint" xml:space="preserve">
+    <value>For local use, leave network access off. Before connecting other devices, check the listening scope and allowlist.</value>
+  </data>
+  <data name="Setup.Tour.Library.Title" xml:space="preserve">
+    <value>Choose a resource type</value>
+  </data>
+  <data name="Setup.Tour.Resources.Hint" xml:space="preserve">
+    <value>Choose the category first, then use Import at the top right. Character cards can be PNG or JSON files. The example stays out of your library.</value>
+  </data>
+  <data name="Setup.Tour.Edit.Title" xml:space="preserve">
+    <value>Preview before editing</value>
+  </data>
+  <data name="Setup.Tour.Edit.Hint" xml:space="preserve">
+    <value>Select a card on the left, check the preview, then choose Open workbench. World info and presets also support editing. Chats are view-only.</value>
+  </data>
+  <data name="Setup.Tour.Editor.Title" xml:space="preserve">
+    <value>Edit a character</value>
+  </data>
+  <data name="Setup.Tour.Editor.Hint" xml:space="preserve">
+    <value>In the character workbench, edit the description, personality and greeting. Expand a text field for more room to write.</value>
+  </data>
+  <data name="Setup.Tour.Save.Title" xml:space="preserve">
+    <value>Check that changes are saved</value>
+  </data>
+  <data name="Setup.Tour.Save.Hint" xml:space="preserve">
+    <value>Real edits save back to the original file. Use undo or redo to fix mistakes. If saving fails, retry and wait for Saved before choosing Done.</value>
+  </data>
+  <data name="Setup.Tour.Install.Title" xml:space="preserve">
+    <value>Choose where to install</value>
+  </data>
+  <data name="Setup.Tour.Install.Hint" xml:space="preserve">
+    <value>Choose Install extension to enter a repository URL or import an offline package. Check the target tavern and user or global scope. Install only trusted extensions.</value>
+  </data>
+  <data name="Setup.Tour.Console.Title" xml:space="preserve">
+    <value>Watch the tavern start</value>
+  </data>
+  <data name="Setup.Tour.Console.Hint" xml:space="preserve">
+    <value>Check the status and process information here. If startup stalls, read the last few lines below before trying again.</value>
+  </data>
+  <data name="Setup.Tour.Export.Title" xml:space="preserve">
+    <value>Keep a copy of the output</value>
+  </data>
+  <data name="Setup.Tour.Export.Hint" xml:space="preserve">
+    <value>Export the current console output before troubleshooting. Remove keys, personal paths and chat content before sharing it.</value>
+  </data>
+  <data name="Setup.Tour.Filter.Title" xml:space="preserve">
+    <value>Narrow down the problem</value>
+  </data>
+  <data name="Setup.Tour.Filter.Hint" xml:space="preserve">
+    <value>Choose the date first, then filter for warnings and errors. Restore informational entries to see what happened just before an error.</value>
+  </data>
+  <data name="Setup.Tour.Search.Title" xml:space="preserve">
+    <value>Find a setting quickly</value>
+  </data>
+  <data name="Setup.Tour.Search.Hint" xml:space="preserve">
+    <value>Search for theme, language or runtime and select a result to jump there. Switch to Advanced if an option is hidden.</value>
+  </data>
+  <data name="Setup.Tour.Level.Title" xml:space="preserve">
+    <value>Reveal more options</value>
+  </data>
+  <data name="Setup.Tour.Level.Hint" xml:space="preserve">
+    <value>Basic shows common options. Advanced adds scaling, data storage and proxy settings. Stop the tavern before changing storage.</value>
+  </data>
+  <data name="Setup.Tour.Storage.Title" xml:space="preserve">
+    <value>Switch storage modes</value>
+  </data>
+  <data name="Setup.Tour.Storage.Hint" xml:space="preserve">
+    <value>Stop the tavern first. Global mode shares resources, while instance mode keeps them separate. Switching folders does not merge your files.</value>
+  </data>
+  <data name="Setup.Tour.Runtime.Title" xml:space="preserve">
+    <value>Check runtime requirements</value>
+  </data>
+  <data name="Setup.Tour.NativeRuntime.Hint" xml:space="preserve">
+    <value>Recheck the runtime if startup fails. Stable TauriTavern needs WebView2, not Node.js. The development version also needs its source tools.</value>
+  </data>
+  <data name="Setup.Tour.SillyRuntime.Hint" xml:space="preserve">
+    <value>Recheck Git, Node.js and npm if startup fails. Repair missing components as prompted. Desktop mode also requires WebView2.</value>
+  </data>
+  <data name="Setup.Tour.Update.Title" xml:space="preserve">
+    <value>Update the launcher</value>
+  </data>
+  <data name="Setup.Tour.Update.Hint" xml:space="preserve">
+    <value>Check for launcher updates here. The default channel works for most users. To update either tavern, use Versions instead.</value>
+  </data>
+  <data name="Setup.Tour.Help.Title" xml:space="preserve">
+    <value>Come back anytime</value>
+  </data>
+  <data name="Setup.Tour.Help.Hint" xml:space="preserve">
+    <value>Open the docs for more detail. To replay the tour, switch to Advanced in Settings and select Replay tour under Developer.</value>
+  </data>
+  <data name="Setup.Tour.Preview.Label" xml:space="preserve">
+    <value>Preview</value>
+  </data>
+  <data name="Setup.Tour.Offline.Label" xml:space="preserve">
+    <value>Release lists are not fetched during the tour</value>
+  </data>
+  <data name="Setup.Tour.Background.Title" xml:space="preserve">
+    <value>Keep the tavern running</value>
+  </data>
+  <data name="Setup.Tour.Background.Hint" xml:space="preserve">
+    <value>With this on, TauriTavern stays open when you close the launcher. Reopen the launcher to manage it again, or use Stop to quit the tavern.</value>
+  </data>
+  <data name="Setup.Tour.ServerBackground.Hint" xml:space="preserve">
+    <value>In server mode, PM2 can keep the tavern running when the launcher closes. To shut the service down, choose Stop on the dashboard.</value>
+  </data>
+  <data name="Setup.Tour.DefaultMode.Title" xml:space="preserve">
+    <value>Set your default launch mode</value>
+  </data>
+  <data name="Setup.Tour.DefaultMode.Hint" xml:space="preserve">
+    <value>This option is shared with the dashboard. Stop the tavern before changing it. The new mode takes effect on the next launch.</value>
+  </data>
+  <data name="Settings.Migration.OtherWindow.Hint" xml:space="preserve"><value>Close other launcher windows before moving your data.</value></data>
+  <data name="Settings.Migration.Reserved.Hint" xml:space="preserve"><value>Choose another folder outside the launcher, temporary files and session locks.</value></data>
+  <data name="Settings.Migration.Updater.Hint" xml:space="preserve"><value>The move window was unable to take over. Check the updater version and use your current Windows account for elevation.</value></data>
 </root>

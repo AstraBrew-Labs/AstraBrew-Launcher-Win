@@ -55,12 +55,16 @@ namespace AstraBrew_Launcher.Services
         }
 
         public TavernInstanceKind Kind { get; }
+        public TavernEngine Engine { get; init; }
+        internal bool Development { get; set; }
+        public TavernCapabilities Capabilities => new(Engine, Development);
+        public bool IsTauri => Capabilities.NativeDesktop;
 
         /// <summary>纯版本号，不带 v 前缀；内置实例也可能是 "staging"；读不到时为空串。</summary>
         public string Version { get; internal set; }
 
         /// <summary>代码目录的绝对路径，永远指向 <c>package.json</c> 所在的那一层。</summary>
-        public string Path { get; }
+        public string Path { get; internal set; }
 
         /// <summary>启动这份实例时会用到的 Node.js。启动器只有一套运行环境，因此各行相同。</summary>
         public string Node { get; internal set; }
@@ -72,13 +76,13 @@ namespace AstraBrew_Launcher.Services
 
         public bool IsBuiltin => Kind == TavernInstanceKind.Builtin;
 
-        public string KindLabel => L.Get(IsBuiltin ? "Instance.Kind.Builtin" : "Instance.Kind.Local");
+        public string KindLabel => IsTauri ? "TauriTavern" : L.Get(IsBuiltin ? "Instance.Kind.Builtin" : "Instance.Kind.Local");
 
         /// <summary>这份实例在磁盘上是否真的存在（内置实例看安装目录，本地实例恒为 true）。</summary>
-        public bool IsInstalled => !IsBuiltin || TavernInstances.BuiltinInstalled;
+        public bool IsInstalled => IsTauri ? DepsReady : !IsBuiltin || TavernInstances.BuiltinInstalled;
 
         /// <summary>形如 "v1.19.2"；开发版通道显示为 "开发版"；没装就是 "未安装"。</summary>
-        public string KernelLabel => !IsInstalled
+        public string KernelLabel => IsTauri && IsInstalled ? Version : !IsInstalled
             ? L.Get("Instance.State.NotInstalled")
             : Version == TavernInstances.StagingTag
                 ? L.Get("Instance.State.Dev")
@@ -87,7 +91,7 @@ namespace AstraBrew_Launcher.Services
                     : "v" + Version;
 
         /// <summary>下拉框里的名字，形如 "内置酒馆" / "本地-1.19.0"。</summary>
-        public string DisplayName => IsBuiltin
+        public string DisplayName => IsTauri ? "TauriTavern" : IsBuiltin
             ? L.Get("Instance.Name.Builtin")
             : Version.Length == 0
                 ? L.Get("Instance.Name.Local")
@@ -98,7 +102,7 @@ namespace AstraBrew_Launcher.Services
         /// 与仪表盘、扩展页的目标实例胶囊用同一套写法（分隔符 + v 前缀），
         /// 免得同一个东西在两个地方长得不一样。
         /// </summary>
-        public string DisplayLabel => !IsInstalled
+        public string DisplayLabel => IsTauri ? $"TauriTavern · {KernelLabel}" : !IsInstalled
             ? L.F("Instance.Label.Missing", KindLabel)
             : Version.Length == 0
                 ? L.F("Instance.Label.Unknown", KindLabel)
@@ -210,8 +214,37 @@ namespace AstraBrew_Launcher.Services
 
         private static TavernInstance _current = BuiltinInstance;
 
+        public static TavernInstance Tauri { get; } = new(TavernInstanceKind.Builtin, "", TauriData.Current.ProgramDir,
+            "WebView2", "", false) { Engine = TavernEngine.TauriTavern };
+        public static bool IsTauri => Current.IsTauri;
+
+        public static void ReloadTauri(bool notify = true)
+        {
+            var dev = TauriTavernInstaller.Development;
+            var release = TauriTavernInstaller.Installed?.Release;
+            bool installed = dev != null || release != null;
+            if (!installed && Tauri.DepsReady && TavernLease.TauriRunning) return;
+            Tauri.Path = dev?.DirectoryPath ?? TauriData.Current.ProgramDir;
+            Tauri.Development = dev != null;
+            Tauri.DepsReady = installed;
+            Tauri.Version = dev?.Label ?? release?.Label ?? "";
+            Tauri.Size = release == null ? "" : ComponentInstaller.FormatSize(release.Size);
+            if (installed && !AllList.Contains(Tauri)) AllList.Add(Tauri);
+            if (!installed)
+            {
+                AllList.Remove(Tauri);
+                if (_current == Tauri)
+                {
+                    _current = BuiltinRunnable ? BuiltinInstance : LocalList.Find(i => i.DepsReady) ?? BuiltinInstance;
+                    SaveLocal();
+                }
+            }
+            if (notify) RaiseChanged();
+        }
+
         static TavernInstances()
         {
+            ReloadTauri(false);
             LoadLocals();
             AllList.AddRange(LocalList);
         }
@@ -313,7 +346,7 @@ namespace AstraBrew_Launcher.Services
         {
             get
             {
-                if (BuiltinInstalled && BuiltinDepsReady)
+                if (Tauri.IsInstalled || (BuiltinInstalled && BuiltinDepsReady))
                 {
                     return true;
                 }
@@ -338,7 +371,7 @@ namespace AstraBrew_Launcher.Services
         /// <summary>当前用于启动的实例；永远指向清单里的一份。</summary>
         public static TavernInstance Current => _current;
 
-        public static bool IsBuiltinActive => _current.IsBuiltin;
+        public static bool IsBuiltinActive => _current == BuiltinInstance;
 
         // ==================== 本地实例的增删 ====================
 
@@ -548,7 +581,12 @@ namespace AstraBrew_Launcher.Services
 
             // 没装就没有可启动的代码，别把「当前实例」指到一个空目录上；
             // 缺依赖同理——那种目录探测能过，一点启动就报错
-            if (instance.IsBuiltin && !BuiltinRunnable)
+            if ((instance.IsTauri || IsTauri) && (TavernRuntime.State.IsBusy || TavernRuntime.IsRunning || (IsTauri && TavernLease.TauriRunning)))
+            {
+                AppNotify.Warning("TauriTavern", L.Get("Versions.TT.Busy"));
+                return;
+            }
+            if (instance == BuiltinInstance && !BuiltinRunnable)
             {
                 return;
             }
@@ -566,6 +604,7 @@ namespace AstraBrew_Launcher.Services
         /// </summary>
         public static void ReloadBuiltin()
         {
+            BuiltinInstance.Path = BuiltinInstallRoot;
             BuiltinInstalled = File.Exists(Path.Combine(BuiltinInstallRoot, "package.json"));
             BuiltinDepsReady = BuiltinInstalled && DetectDeps(BuiltinInstallRoot);
             BuiltinInstance.DepsReady = BuiltinDepsReady;
@@ -754,7 +793,8 @@ namespace AstraBrew_Launcher.Services
 
                 // 恢复上次选中的本地实例：只存路径，每次启动仍按磁盘现状重读；
                 // 找不到 / 已被删就保持内置，不会让「当前实例」指到一个不存在的目录。
-                if (!string.IsNullOrWhiteSpace(file.ActivePath))
+                if (file.ActiveEngine == "tauritavern" && Tauri.IsInstalled) _current = Tauri;
+                else if (!string.IsNullOrWhiteSpace(file.ActivePath))
                 {
                     foreach (TavernInstance instance in LocalList)
                     {
@@ -782,6 +822,7 @@ namespace AstraBrew_Launcher.Services
 
                 var file = new LocalInstanceFile
                 {
+                    ActiveEngine = IsTauri ? "tauritavern" : "sillytavern",
                     ActivePath = _current.IsBuiltin ? string.Empty : _current.Path,
                 };
                 foreach (TavernInstance instance in LocalList)
@@ -807,6 +848,9 @@ namespace AstraBrew_Launcher.Services
 
     internal sealed class LocalInstanceFile
     {
+        [JsonPropertyName("active_engine")]
+        public string? ActiveEngine { get; set; }
+
         [JsonPropertyName("instances")]
         public List<LocalInstanceEntry> Instances { get; set; } = new();
 

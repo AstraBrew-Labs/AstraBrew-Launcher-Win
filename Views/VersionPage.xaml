@@ -130,7 +130,7 @@
                                 <TextBlock
                                     FontSize="10"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    controls:Loc.Text="Version.Tab.CountLabel" />
+                                    x:Name="BuiltinTabCount" />
                             </Border>
                         </StackPanel>
                     </RadioButton>
@@ -392,15 +392,8 @@
                 </Border>
             </StackPanel>
 
-            <!--
-                ==================== 内置实例 ====================
-                不是列表：一份代码、一个实例，因此用一张卡承载全部状态与操作。
-            -->
-            <StackPanel
-                x:Name="BuiltinPanel"
-                Spacing="16"
-                Visibility="Collapsed">
-
+            <!-- 两种内核共用管理卡。卡头只切换查看对象，不改变当前启动实例。 -->
+            <StackPanel x:Name="BuiltinPanel" Visibility="Collapsed">
                 <Border Style="{StaticResource SectionCardStyle}">
                     <StackPanel>
 
@@ -419,6 +412,7 @@
                                 Background="#1F2B88D8"
                                 CornerRadius="10">
                                 <FontIcon
+                                    x:Name="EngineIcon"
                                     FontSize="20"
                                     Foreground="#FF2B88D8"
                                     Glyph="&#xE7B8;" />
@@ -428,20 +422,15 @@
                                 Grid.Column="1"
                                 VerticalAlignment="Center"
                                 Spacing="3">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock FontSize="16" FontWeight="SemiBold" controls:Loc.Text="Version.Builtin.Card.Title" />
-                                    <Border
-                                        Padding="8,1,8,2"
-                                        VerticalAlignment="Center"
-                                        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                        CornerRadius="9">
-                                        <TextBlock
-                                            FontSize="10"
-                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                            controls:Loc.Text="Version.Tab.CountLabel" />
-                                    </Border>
-                                </StackPanel>
-                                <TextBlock Style="{StaticResource FieldHintTextStyle}" controls:Loc.Text="Version.Builtin.Card.Detail" />
+                                <Border x:Name="EngineChoices" HorizontalAlignment="Left" Style="{StaticResource SegmentTrackStyle}">
+                                    <StackPanel Orientation="Horizontal" Spacing="2">
+                                        <RadioButton x:Name="SillyEngine" GroupName="BuiltinEngine" IsChecked="True"
+                                                     Content="SillyTavern" Checked="Engine_Checked" Style="{StaticResource SegmentRadioStyle}" />
+                                        <RadioButton x:Name="TauriEngine" GroupName="BuiltinEngine"
+                                                     Content="TauriTavern" Checked="Engine_Checked" Style="{StaticResource SegmentRadioStyle}" />
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock x:Name="EngineDetail" Style="{StaticResource FieldHintTextStyle}" />
                             </StackPanel>
 
                             <StackPanel
@@ -450,7 +439,7 @@
                                 Spacing="8"
                                 VerticalAlignment="Center">
 
-                                <!--  使用中：当前来源就是内置实例  -->
+                                <!-- 当前使用的是所选内核 -->
                                 <Border
                                     x:Name="BuiltinActivePill"
                                     Style="{StaticResource StatusPillStyle}"
@@ -465,7 +454,7 @@
                                     </StackPanel>
                                 </Border>
 
-                                <!--  已安装：内置实例存在，但当前在用某个本地实例  -->
+                                <!-- 已安装，尚未设为当前 -->
                                 <Border x:Name="BuiltinIdlePill" Style="{StaticResource StatusPillStyle}">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <Ellipse
@@ -501,10 +490,6 @@
                                     </StackPanel>
                                 </Border>
 
-                                <!--
-                                    从本地实例切回内置实例的唯一入口。
-                                    仅在当前使用本地实例时出现，与本地实例行内的「使用」按钮对称。
-                                -->
                                 <Button
                                     x:Name="UseBuiltinBtn"
                                     Click="UseBuiltin_Click"
@@ -601,12 +586,12 @@
                                     </Grid>
                                 </Border>
 
-                                <!--  单实例模型的由来：就地把「为什么不能多开」讲清楚；不带前置图标，正文与上方胶囊同一条左线  -->
-                                <TextBlock
-                                    Margin="0,2,0,0"
-                                    Style="{StaticResource FieldHintTextStyle}"
-                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                    controls:Loc.Text="Version.Builtin.Hint.Single" />
+                                <TextBlock x:Name="EngineHint" Margin="0,2,0,0" Style="{StaticResource FieldHintTextStyle}"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                <StackPanel x:Name="NativeActions" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                                    <Button x:Name="WebRepair" Click="WebRepair_Click" controls:Loc.Content="Setup.Action.Fill" />
+                                    <Button x:Name="RemoveNative" Click="RemoveNative_Click" controls:Loc.Content="Versions.TT.Uninstall" />
+                                </StackPanel>
                             </StackPanel>
 
                             <!--  切换版本：唯一入口，明确「覆盖」语义  -->
@@ -622,25 +607,24 @@
                                             HorizontalAlignment="Right"
                                             VerticalAlignment="Center"
                                             Style="{StaticResource MetaChipTextStyle}"
-                                            controls:Loc.Text="Version.Builtin.Switch.Overwrite" />
+                                            x:Name="OverwriteHint" controls:Loc.Text="Version.Builtin.Switch.Overwrite" />
                                     </Grid>
 
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <StackPanel x:Name="VersionChannels" HorizontalAlignment="Left" Orientation="Horizontal" Spacing="6">
                                         <RadioButton
                                             x:Name="StableChip"
                                             Checked="Channel_Checked"
-                                            controls:Loc.Content="Version.Builtin.Channel.StableLabel"
-                                            controls:Loc.Name="Version.Builtin.Channel.Stable.Name"
                                             GroupName="Channel"
                                             IsChecked="True"
                                             Style="{StaticResource ChoiceChipRadioStyle}" />
                                         <RadioButton
                                             x:Name="StagingChip"
                                             Checked="Channel_Checked"
-                                            controls:Loc.Content="Version.Builtin.Channel.StagingLabel"
-                                            controls:Loc.Name="Version.Builtin.Channel.Staging.Name"
                                             GroupName="Channel"
                                             Style="{StaticResource ChoiceChipRadioStyle}" />
+                                        <RadioButton x:Name="DevelopmentChip" GroupName="Channel" Checked="Channel_Checked"
+                                                     Visibility="Collapsed" controls:Loc.Content="Versions.TT.Dev.Label"
+                                                     Style="{StaticResource ChoiceChipRadioStyle}" />
                                     </StackPanel>
 
                                     <ComboBox
@@ -685,16 +669,20 @@
                                                 x:Name="SourceRouteText"
                                                 FontSize="11"
                                                 Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                                controls:Loc.Text="Version.Builtin.Route.Pending"
                                                 TextWrapping="Wrap" />
                                         </StackPanel>
                                     </Border>
 
+                                    <Border x:Name="NativeSourceRow" Padding="10,7" Style="{StaticResource SubPanelStyle}" Visibility="Collapsed">
+                                        <StackPanel Spacing="4">
+                                            <TextBlock x:Name="NativeSourceTitle" Style="{StaticResource CellTitleTextStyle}" />
+                                            <TextBlock x:Name="NativeAssetDetail" Style="{StaticResource FieldHintTextStyle}" />
+                                        </StackPanel>
+                                    </Border>
                                     <TextBlock
                                         x:Name="ReleaseCacheText"
                                         Style="{StaticResource FieldHintTextStyle}"
-                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                        controls:Loc.Text="Version.Builtin.Cache.Reading" />
+                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
 
                                     <Button
                                         x:Name="SwitchVersionBtn"
@@ -781,7 +769,7 @@
                                     VerticalAlignment="Center"
                                     Style="{StaticResource FieldHintTextStyle}"
                                     Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                    controls:Loc.Text="Version.Builtin.Footer" />
+                                    x:Name="EngineFooter" />
 
                                 <StackPanel
                                     Grid.Column="1"
@@ -799,15 +787,15 @@
                                     </Button>
                                     <HyperlinkButton
                                         Padding="12,4"
-                                        Click="ViewChangelog_Click"
+                                        x:Name="ReleaseNotesLink" Click="ViewChangelog_Click"
                                         controls:Loc.Content="Version.Builtin.Action.Changelog" />
-                                    <Button Click="CheckUpdate_Click">
+                                    <Button x:Name="CheckUpdateBtn" Click="CheckUpdate_Click">
                                         <StackPanel Orientation="Horizontal" Spacing="7">
                                             <FontIcon FontSize="13" Glyph="&#xE895;" />
                                             <TextBlock controls:Loc.Text="Version.Builtin.Action.Check" />
                                         </StackPanel>
                                     </Button>
-                                    <Button Click="OpenBuiltinDir_Click">
+                                    <Button x:Name="OpenDirBtn" Click="OpenBuiltinDir_Click">
                                         <StackPanel Orientation="Horizontal" Spacing="7">
                                             <FontIcon FontSize="13" Glyph="&#xE8E5;" />
                                             <TextBlock controls:Loc.Text="Version.Builtin.Action.OpenDir" />

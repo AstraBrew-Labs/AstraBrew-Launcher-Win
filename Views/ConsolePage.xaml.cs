@@ -37,8 +37,17 @@ namespace AstraBrew_Launcher.Views
 
         // ==================== 生命周期 ====================
 
+        internal bool TourPreview { get; init; }
+
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
+            if (TourPreview)
+            {
+                ApplyState();
+                RenderLogs();
+                return;
+            }
+
             // 先减后加：同一页面重复 Loaded 时不该累积多份订阅
             AppReadiness.Changed -= Runtime_Changed;
             TavernInstances.Changed -= Runtime_Changed;
@@ -169,8 +178,8 @@ namespace AstraBrew_Launcher.Views
             // 启停过程中不给任何指令：中途再点一次只会和正在跑的那次抢端口
             StartButton.Visibility = running || busy ? Visibility.Collapsed : Visibility.Visible;
             RestartButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
-            StopButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
-            KillButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+            StopButton.Visibility = TavernRuntime.CanRequestStop ? Visibility.Visible : Visibility.Collapsed;
+            KillButton.Visibility = TavernRuntime.CanRequestStop ? Visibility.Visible : Visibility.Collapsed;
 
             PidText.Text = state.Pid is { } pid ? $"PID {pid}" : "PID —";
             // 模式与环境都存的是资源键：这里按当前语言拼，换语言后这一格会跟着变
@@ -221,7 +230,7 @@ namespace AstraBrew_Launcher.Views
             string kernel = state.VersionLabel.Length > 0
                 ? state.VersionLabel
                 : TavernInstances.Current.KernelLabel;
-            SessionText.Text = running
+            SessionText.Text = TavernInstances.IsTauri ? TavernInstances.Current.DisplayLabel : running
                 ? $"SillyTavern {kernel} · 127.0.0.1:{state.Port}"
                 : $"SillyTavern {kernel}";
         }
@@ -248,13 +257,18 @@ namespace AstraBrew_Launcher.Views
 
         private async void Stop_Click(object sender, RoutedEventArgs e)
         {
-            if (!TavernRuntime.IsRunning)
+            if (!TavernRuntime.CanRequestStop)
             {
                 return;
             }
 
             TavernProcessState state = TavernRuntime.State;
 
+            if (state.Native)
+            {
+                await TauriStopDialog.ShowAsync(XamlRoot);
+                return;
+            }
             if (!await ConfirmAsync(
                 L.Get("Console.Confirm.Stop.Title"),
                 L.F("Console.Confirm.Stop.Body", state.Port),
@@ -263,18 +277,24 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
+            if (state.Pid != TavernRuntime.State.Pid) return;
             await TavernRuntime.StopAsync();
         }
 
         private async void Kill_Click(object sender, RoutedEventArgs e)
         {
-            if (!TavernRuntime.IsRunning)
+            if (!TavernRuntime.CanRequestStop)
             {
                 return;
             }
 
             TavernProcessState state = TavernRuntime.State;
 
+            if (state.Native)
+            {
+                await TauriStopDialog.ShowAsync(XamlRoot, forceOnly: true);
+                return;
+            }
             if (!await ConfirmAsync(
                 L.Get("Console.Confirm.Kill.Title"),
                 L.F("Console.Confirm.Kill.Body", state.Pid),
@@ -284,6 +304,7 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
+            if (state.Pid != TavernRuntime.State.Pid) return;
             await TavernRuntime.StopAsync(force: true);
         }
 
@@ -340,6 +361,7 @@ namespace AstraBrew_Launcher.Views
 
             if (TavernSettings.Mode == LaunchMode.Desktop)
             {
+                if (state.Native) { TavernRuntime.OpenNative(); return; }
                 string url = state.Url.Length > 0 ? state.Url : $"http://127.0.0.1:{state.Port}";
 
                 // 窗口还在就唤到前台，被关掉过就重建一个；建不出来时退回浏览器，别让人对着空白页干等

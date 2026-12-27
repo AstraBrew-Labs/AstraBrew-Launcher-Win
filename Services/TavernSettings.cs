@@ -60,7 +60,7 @@ namespace AstraBrew_Launcher.Services
             LauncherSettings.Changed += (_, _) =>
             {
                 // 静态构造里自己也会写设置（迁移旧白名单），别把那些写入当成「外部改了配置」
-                if (_loading)
+                if (_loading || TavernInstances.IsTauri)
                 {
                     return;
                 }
@@ -86,6 +86,7 @@ namespace AstraBrew_Launcher.Services
             // 实例模式下换一个本地实例，生效的 config.yaml 也跟着换；路径不同就重读
             TavernInstances.Changed += (_, _) =>
             {
+                if (TavernInstances.IsTauri) { _loadedConfigPath = ""; return; }
                 if (!_loading
                     && !string.Equals(_loadedConfigPath, GlobalTavernConfig.ActivePath, StringComparison.OrdinalIgnoreCase))
                 {
@@ -93,9 +94,12 @@ namespace AstraBrew_Launcher.Services
                 }
             };
 
-            LoadFromConfig();
-            LoadUserWhitelist();
-            _loadedConfigPath = GlobalTavernConfig.ActivePath;
+            if (!TavernInstances.IsTauri)
+            {
+                LoadFromConfig();
+                LoadUserWhitelist();
+                _loadedConfigPath = GlobalTavernConfig.ActivePath;
+            }
 
             _whitelistMode = Mode;
             _loading = false;
@@ -112,6 +116,7 @@ namespace AstraBrew_Launcher.Services
         /// </summary>
         public static void ReloadFromActiveConfig()
         {
+            if (TavernInstances.IsTauri) return;
             _loading = true;
 
             try
@@ -178,10 +183,10 @@ namespace AstraBrew_Launcher.Services
         /// </summary>
         public static LaunchMode Mode
         {
-            get => (LaunchMode)(int)LauncherSettings.StartMode;
+            get => !TavernInstances.Current.Capabilities.SupportsBrowser ? LaunchMode.Desktop : (LaunchMode)(int)LauncherSettings.StartMode;
             set
             {
-                if (Mode == value)
+                if (TavernInstances.IsTauri || Mode == value)
                 {
                     return;
                 }

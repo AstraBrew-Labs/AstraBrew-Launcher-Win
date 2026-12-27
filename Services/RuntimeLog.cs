@@ -42,12 +42,6 @@ namespace AstraBrew_Launcher.Services
 
         private static readonly object Gate = new();
 
-        /// <summary>写日志与关句柄互斥：暂停时必须保证不存在正在打开的日志句柄（否则旧根目录搬不动）。</summary>
-        private static readonly object IoGate = new();
-
-        /// <summary>数据根迁移期间：日志暂停落盘，行直接丢弃（旧目录里不再有任何打开的句柄）。</summary>
-        private static volatile bool _suspended;
-
         private static readonly LogSink LauncherSink = new("launcher");
         private static readonly LogSink TavernSink = new("tavern");
 
@@ -149,30 +143,7 @@ namespace AstraBrew_Launcher.Services
 
             LauncherSink.Dispose();
             TavernSink.Dispose();
-        }
-
-        /// <summary>
-        /// 迁移数据根前暂停落盘：关掉所有写句柄并丢弃之后的行，直到 <see cref="Resume"/>。
-        /// 暂停期间不会打开任何文件，旧根目录里就没有被本进程占着的日志文件。
-        /// </summary>
-        public static void Suspend()
-        {
-            lock (IoGate)
-            {
-                _suspended = true;
-                LauncherSink.Close();
-                TavernSink.Close();
-                Pm2Sink.Close();
-            }
-        }
-
-        /// <summary>迁移完成（或失败回滚）后恢复：写句柄按当前根目录在下次写日志时重新打开。</summary>
-        public static void Resume()
-        {
-            lock (IoGate)
-            {
-                _suspended = false;
-            }
+            Pm2Sink.Dispose();
         }
 
         private static void OnSettingsChanged(object? sender, EventArgs e)
@@ -328,7 +299,7 @@ namespace AstraBrew_Launcher.Services
         {
             try
             {
-                if (_suspended || !Directory.Exists(FolderPath))
+                if (!Directory.Exists(FolderPath))
                 {
                     return;
                 }
@@ -497,44 +468,35 @@ namespace AstraBrew_Launcher.Services
             /// <summary>当前正在写的文件（清理要避开它）。</summary>
             public string? CurrentPath { get; private set; }
 
-            /// <summary>写一行，返回落到的文件路径；写不进去（或迁移期间暂停）返回 null。</summary>
+            /// <summary>写一行，返回落到的文件路径；写不进去返回 null。</summary>
             public string? Write(LogLine line)
             {
                 try
                 {
-                    lock (IoGate)
+                    if (_writer is null || line.Time.Date != _day)
                     {
-                        if (_suspended)
-                        {
-                            Close();
-                            return null;
-                        }
-
-                        if (_writer is null || line.Time.Date != _day)
-                        {
-                            Open(line.Time.Date, part: 1);
-                        }
-
-                        if (_writer is null || CurrentPath is null)
-                        {
-                            return null;
-                        }
-
-                        string text = $"{line.Time:yyyy-MM-dd HH:mm:ss.fff} {line.LevelTag,-5} {line.Text}";
-
-                        _writer.WriteLine(text);
-                        _bytes += Encoding.UTF8.GetByteCount(text) + Environment.NewLine.Length;
-
-                        if (_bytes >= SingleFileLimitBytes)
-                        {
-                            // 单日写太大：换个卷继续写，旧卷才有机会被清理掉
-                            _part++;
-                            Open(line.Time.Date, _part);
-                            RaiseRolled();
-                        }
-
-                        return CurrentPath;
+                        Open(line.Time.Date, part: 1);
                     }
+
+                    if (_writer is null || CurrentPath is null)
+                    {
+                        return null;
+                    }
+
+                    string text = $"{line.Time:yyyy-MM-dd HH:mm:ss.fff} {line.LevelTag,-5} {line.Text}";
+
+                    _writer.WriteLine(text);
+                    _bytes += Encoding.UTF8.GetByteCount(text) + Environment.NewLine.Length;
+
+                    if (_bytes >= SingleFileLimitBytes)
+                    {
+                        // 单日写太大：换个卷继续写，旧卷才有机会被清理掉
+                        _part++;
+                        Open(line.Time.Date, _part);
+                        RaiseRolled();
+                    }
+
+                    return CurrentPath;
                 }
                 catch (Exception)
                 {
@@ -593,13 +555,6 @@ namespace AstraBrew_Launcher.Services
             }
 
             public void Dispose()
-            {
-                CloseWriter();
-                CurrentPath = null;
-            }
-
-            /// <summary>只关句柄、不停写：下次写日志按当前根目录重新打开（迁移前后释放旧目录占用）。</summary>
-            public void Close()
             {
                 CloseWriter();
                 CurrentPath = null;

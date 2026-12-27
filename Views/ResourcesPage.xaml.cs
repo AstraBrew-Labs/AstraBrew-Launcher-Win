@@ -533,7 +533,9 @@ namespace AstraBrew_Launcher.Views
         private int? _selectedChat;
         private int? _selectedPreset;
 
-        public ResourcesPage()
+        public ResourcesPage() : this(false) { }
+
+        internal ResourcesPage(bool tourPreview)
         {
             long initTicks = Stopwatch.GetTimestamp();
             InitializeComponent();
@@ -562,6 +564,19 @@ namespace AstraBrew_Launcher.Views
                 LoadRing.IsActive = true;
             };
 
+            if (tourPreview)
+            {
+                TabCharacters.GroupName = TabWorldBooks.GroupName = TabChats.GroupName = TabPresets.GroupName = "TourResourceTabs";
+                _characters = [LauncherTour.SampleCard()];
+                _selectedCharacter = 0;
+                TabCharacters.IsChecked = true;
+                ApplyTabChrome();
+                RefreshRows();
+                ShowDetailForSelection();
+                DeleteResource.Visibility = Visibility.Collapsed;
+                HeaderSummaryText.Text = L.Get("Setup.Tour.ReadOnly.Label");
+                return;
+            }
             _ready = true;
             TabCharacters.IsChecked = true;
 

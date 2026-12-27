@@ -311,7 +311,7 @@ namespace AstraBrew_Launcher
             Root.DispatcherQueue.TryEnqueue(() => Notifications.Show(message));
         }
 
-        /// <summary>展示首次引导浮层（设置页「重新演示」也会调用）。</summary>
+        /// <summary>展示首次安装引导浮层。</summary>
         public void ShowOnboarding()
         {
             if (_onboarding == null)
@@ -320,13 +320,17 @@ namespace AstraBrew_Launcher
                 _onboarding.Finished += Onboarding_Finished;
                 OnboardingHost.Children.Add(_onboarding);
             }
-            _onboarding.Restart();
+            NavView.IsEnabled = false;
+            InstanceDivider.Visibility = InstanceChip.Visibility = Visibility.Collapsed;
             OnboardingHost.Visibility = Visibility.Visible;
+            _onboarding.Restart();
         }
 
         private void Onboarding_Finished(object? sender, OnboardingResult result)
         {
             OnboardingHost.Visibility = Visibility.Collapsed;
+            InstanceDivider.Visibility = InstanceChip.Visibility = Visibility.Visible;
+            NavView.IsEnabled = true;
             if (_onboarding != null) _onboarding.Finished -= Onboarding_Finished;
             OnboardingHost.Children.Clear();
             _onboarding = null;
@@ -335,9 +339,54 @@ namespace AstraBrew_Launcher
             TavernInstances.ReloadBuiltin();
             AppReadiness.RefreshLocal();
             UpdatePrerequisites();
-            if (string.IsNullOrEmpty(_currentTag)) NavigateTo("dashboard");
+            bool tour = result == OnboardingResult.Completed;
+            if (string.IsNullOrEmpty(_currentTag) || (tour && _currentTag != "dashboard"))
+                NavigateTo("dashboard", force: tour);
             else if (_startup.Ready.IsCompletedSuccessfully && ContentFrame.Content is DashboardPage dashboard)
                 _ = dashboard.RefreshAfterSetupAsync();
+
+            if (tour) ShowLauncherTour();
+        }
+
+        private LauncherTour? _tour;
+        private bool _tourPaneOpen;
+        internal bool IsTourVisible => _tour != null;
+
+        internal void ShowLauncherTour()
+        {
+            if (_tour != null || IsOnboardingVisible || ContentFrame.Content is not Page page) return;
+            _tour = new LauncherTour();
+            _tour.Prepare(_currentTag, page, TourStage, ShowTourPage);
+            _tour.Finished += TourFinished;
+            _tourPaneOpen = NavView.IsPaneOpen;
+            // 窄布局给资源详情和工作台留出空间；结束后恢复原来的侧栏状态。
+            if (ContentRoot.ActualWidth < 960) NavView.IsPaneOpen = false;
+            NavView.IsHitTestVisible = false;
+            ContentRoot.Children.Add(_tour);
+        }
+
+        private void ShowTourPage(string route, bool original)
+        {
+            ContentFrame.Opacity = original ? 1 : 0;
+            TourStage.Visibility = original ? Visibility.Collapsed : Visibility.Visible;
+            SyncSelection(route == "workbench" ? "resources" : route);
+        }
+
+        private void TourFinished(object? sender, EventArgs e) => CloseTour(restoreFocus: true);
+
+        private void CloseTour(bool restoreFocus = false)
+        {
+            if (_tour is not { } tour) return;
+            _tour = null;
+            tour.Finished -= TourFinished;
+            tour.End();
+            ContentRoot.Children.Remove(tour);
+            NavView.IsPaneOpen = _tourPaneOpen;
+            NavView.IsHitTestVisible = true;
+            ShowTourPage(_currentTag, original: true);
+            if (!restoreFocus) return;
+            if (ContentFrame.Content is SettingsPage settings) settings.FocusReplayTourButton();
+            else if (NavView.SelectedItem is NavigationViewItem item) item.Focus(FocusState.Programmatic);
         }
 
         /// <summary>
@@ -366,6 +415,9 @@ namespace AstraBrew_Launcher
         /// </summary>
         public void NavigateTo(string tag, bool force)
         {
+            // 深链等外部导航会替换页面，不能让聚光框继续跟踪旧控件。
+            if (force || tag != _currentTag) CloseTour();
+
             // 有前置条件的功能不允许被绕过：深链、页面内跳转、换语言重建都走这里，
             // 统一在这一层拦住，比在每个入口各写一遍可靠
             if (tag is "console" or "extensions" && !AppReadiness.InstanceReady)
@@ -377,6 +429,17 @@ namespace AstraBrew_Launcher
             if (tag == "resources" && !TavernInstances.AnyRunnable)
             {
                 tag = "dashboard";
+            }
+
+            if (tag is "resources" or "workbench" or "extensions" && TavernSharing.NeedsPreparation)
+            {
+                SyncSelection(_currentTag);
+                _ = PrepareAndNavigateAsync();
+                async Task PrepareAndNavigateAsync()
+                {
+                    if (await TavernSharing.PrepareAsync(Content.XamlRoot) && !TavernSharing.NeedsPreparation) NavigateTo(tag, force);
+                }
+                return;
             }
 
             if (!PageMap.TryGetValue(tag, out var pageType))
@@ -611,6 +674,7 @@ namespace AstraBrew_Launcher
         private void OnClosed(object sender, WindowEventArgs args)
         {
             if (Interlocked.Exchange(ref _closing, 1) == 1) return;
+            CloseTour();
             _startup.Dispose();
             if (!LanguageSwitch.IsRebuilding)
             {
@@ -650,12 +714,13 @@ namespace AstraBrew_Launcher
             // 「关闭启动器后继续运行」是唯一真值：
             //   · 关着 → 一定停（进程跟随启动器）
             //   · 开着但这次是直连（PM2 缺失或回退）→ 也停：没有 PM2 保活，留下只可能是占端口的孤儿
-            bool keep = LauncherSettings.AllowBackground && TavernRuntime.State.ManagedByPm2;
+            TavernRuntime.CancelNativeStart();
+            bool keep = LauncherSettings.AllowBackground && (TavernRuntime.State.ManagedByPm2 || TavernRuntime.State.Native);
             TavernProcessState state = TavernRuntime.State;
 
             if (keep)
             {
-                RuntimeLog.Info("shutdown: tavern kept by PM2");
+                RuntimeLog.Info(state.Native ? "shutdown: TauriTavern kept" : "shutdown: tavern kept by PM2");
                 ActivityLog.Record(ActivityCategory.Service, L.Get("Activity.Service.Keep"));
             }
             else if (state.HasProcess || state.ManagedByPm2)
@@ -716,6 +781,9 @@ namespace AstraBrew_Launcher
 
         private void OnInstancesChanged(object? sender, EventArgs e)
         {
+            _lastLocation = LauncherSettings.DataLocation;
+            if (TavernInstances.IsTauri && !TavernRuntime.State.HasProcess && !TavernRuntime.State.IsBusy && TavernLease.TauriRunning)
+                _ = TavernRuntime.AdoptExistingAsync();
             var context = MetricsContext.Current;
             if (context != _lastContext)
             {
@@ -830,7 +898,7 @@ namespace AstraBrew_Launcher
 
         private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
         {
-            if (_syncingSelection)
+            if (_syncingSelection || _tour != null)
             {
                 return;
             }

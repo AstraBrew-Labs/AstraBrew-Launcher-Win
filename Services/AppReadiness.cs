@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using System.Linq;
 
 namespace AstraBrew_Launcher.Services
 {
@@ -26,7 +27,17 @@ namespace AstraBrew_Launcher.Services
         public static bool InstanceReady { get; private set; } = true;
 
         /// <summary>运行环境可用：Node 与 npm 都在。</summary>
-        public static bool RuntimeReady { get; private set; } = true;
+        private static bool _nodeReady = true;
+        public static bool RuntimeReady
+        {
+            get
+            {
+                var caps = TavernInstances.Current.Capabilities;
+                bool devTools = caps.Development && !TauriDevelopment.MissingTools().Any();
+                return caps.RuntimeReady(caps.Development ? devTools : _nodeReady, _nodeReady,
+                    caps.RequiresWebView2 && RuntimeProbe.DetectWebView2() != null, devTools);
+            }
+        }
 
         /// <summary>全局酒馆配置文件存在。</summary>
         public static bool ConfigReady { get; private set; } = true;
@@ -44,7 +55,7 @@ namespace AstraBrew_Launcher.Services
         public static void RefreshLocal()
         {
             bool instance = TavernInstances.Current is { IsInstalled: true, DepsReady: true };
-            bool config = GlobalTavernConfig.HasGlobalConfig;
+            bool config = TavernInstances.IsTauri || GlobalTavernConfig.HasGlobalConfig;
 
             if (instance == InstanceReady && config == ConfigReady)
             {
@@ -61,7 +72,7 @@ namespace AstraBrew_Launcher.Services
             get
             {
                 var instance = TavernInstances.Current;
-                return TavernActionState.Evaluate(TavernRuntime.State.State, instance.IsInstalled, instance.DepsReady, RuntimeReady);
+                return TavernActionState.Evaluate(TavernRuntime.State.State, instance.IsInstalled, instance.DepsReady, instance.IsTauri || RuntimeReady);
             }
         }
 
@@ -78,6 +89,15 @@ namespace AstraBrew_Launcher.Services
             {
                 Checking = true;
                 Changed?.Invoke(null, EventArgs.Empty);
+                if (target.IsTauri)
+                {
+                    if (!before.IsRunning && !await Views.TavernSharing.PrepareLaunchAsync(App.MainWindow!.Content.XamlRoot)) return;
+                    Checking = false;
+                    if (target != TavernInstances.Current || before != TavernRuntime.State) return;
+                    if (before.IsRunning && !await Views.TauriStopDialog.ShowAsync(App.MainWindow!.Content.XamlRoot, restart: true)) return;
+                    if (target == TavernInstances.Current && App.MainWindow is { IsClosing: false }) await TavernRuntime.StartAsync();
+                    return;
+                }
                 var request = RuntimeProbe.ProbeAsync(source);
                 var env = await request;
                 if (source != LauncherSettings.Runtime) return;
@@ -109,15 +129,16 @@ namespace AstraBrew_Launcher.Services
         {
             if (ReferenceEquals(env, RuntimeEnvironment.Empty)) return;
             bool ready = env.Node != null && env.Npm != null;
-            if (RuntimeReady == ready) return;
-            RuntimeReady = ready;
+            if (_nodeReady == ready) return;
+            _nodeReady = ready;
             Changed?.Invoke(null, EventArgs.Empty);
         }
 
         /// <summary>完整刷新一次：实例 + 配置 + 运行环境（环境探测有 30 秒缓存）。</summary>
         public static async Task RefreshAsync(bool force = false)
         {
-            bool runtime = RuntimeReady;
+            if (TavernInstances.IsTauri) { RefreshLocal(); return; }
+            bool runtime = _nodeReady;
 
             try
             {
@@ -133,7 +154,7 @@ namespace AstraBrew_Launcher.Services
             }
 
             bool instance = TavernInstances.Current is { IsInstalled: true, DepsReady: true };
-            bool config = GlobalTavernConfig.HasGlobalConfig;
+            bool config = TavernInstances.IsTauri || GlobalTavernConfig.HasGlobalConfig;
             if (instance == InstanceReady && config == ConfigReady && runtime == RuntimeReady)
             {
                 return;
@@ -141,7 +162,7 @@ namespace AstraBrew_Launcher.Services
 
             InstanceReady = instance;
             ConfigReady = config;
-            RuntimeReady = runtime;
+            _nodeReady = runtime;
             Changed?.Invoke(null, EventArgs.Empty);
         }
     }

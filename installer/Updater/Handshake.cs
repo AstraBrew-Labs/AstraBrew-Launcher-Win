@@ -60,7 +60,7 @@ internal sealed class Handshake : IDisposable
         }
 
         string token = Guid.NewGuid().ToString("N");
-        Log.Info("handshake token=" + token);
+        Log.Info("handshake ready");
         var ready = new EventWaitHandle(false, EventResetMode.ManualReset, ReadyEventName(token));
 
         return new Handshake(mutex, owned: true, ready, token);

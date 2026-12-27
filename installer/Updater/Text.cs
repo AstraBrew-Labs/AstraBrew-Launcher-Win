@@ -4,9 +4,28 @@ namespace AstraBrewUpdater;
 /// 窗口文案。不走 MRT：更新器要能独立运行（主程序的资源包可能正在被替换），
 /// 而且这里总共十几句，按 <c>--lang</c> 选一张表最省事、也最不容易在文件被锁时出错。
 /// </summary>
-internal sealed class Text
+internal sealed record Text
 {
     public static Text For(bool chinese) => chinese ? Chinese : English;
+
+    public static Text For(UpdaterArgs args)
+    {
+        var text = For(args.Chinese);
+        if (args.Mode != UpdateMode.Migrate) return text;
+        string T(string zh, string en) => args.Chinese ? zh : en;
+        return text with
+        {
+            WindowTitle = T("正在迁移数据", "Moving launcher data"),
+            Footer = T("迁移完成后会自动重新打开启动器", "The launcher will reopen when the move is complete"),
+            Preparing = T("正在检查数据目录和文件占用…", "Checking data folders and open files…"),
+            Launch = T("正在重新打开启动器…", "Reopening the launcher…"),
+            WaitWindow = T("正在等待启动器就绪…", "Waiting for the launcher…"),
+            Done = T("数据迁移完成", "Data move complete"),
+            Failed = T("数据迁移未完成", "Data move interrupted"),
+            ErrLaunch = T("数据已迁移，但启动器未能正常打开。请手动打开启动器。", "Data moved, but the launcher did not open. Please open it manually."),
+            ErrGeneric = T("无法完成迁移，请查看日志。", "Could not move your data. See the log for details."),
+        };
+    }
 
     private static readonly Text Chinese = new()
     {

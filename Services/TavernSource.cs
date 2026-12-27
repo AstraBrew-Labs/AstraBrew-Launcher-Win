@@ -10,6 +10,14 @@ namespace AstraBrew_Launcher.Services
     /// </summary>
     public static class TavernSource
     {
+        public const string TauriGithub = "https://github.com/Darkatse/TauriTavern";
+        public const string TauriGitCode = "https://gitcode.com/gh_mirrors/ta/TauriTavern";
+        internal const string TauriMirrorApi = "https://api.gitcode.com/api/v5/repos/gh_mirrors%2Fta/TauriTavern/releases?per_page=100";
+        internal static bool PreferTauriMirror => LauncherSettings.Channel != DownloadChannel.Github;
+        internal static IReadOnlyList<SourceTarget> TauriOrigins => PreferTauriMirror
+            ? [new SourceTarget(GithubAccel.DirectName, TauriGithub)]
+            : GithubAccel.Targets(TauriGithub);
+
         /// <summary>AstraBrew 自建镜像，国内直连最稳。</summary>
         public const string GiteeRepo = "https://gitee.com/AstraBrew-Labs/SillyTavern";
 

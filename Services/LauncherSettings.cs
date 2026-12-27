@@ -261,10 +261,19 @@ namespace AstraBrew_Launcher.Services
         /// · 禁用期间用户的点按一律丢弃，绝不把「显示上的关闭」写回意图——
         ///   那样 PM2 一卸一装，用户的选择就被抹掉了。
         /// </summary>
-        public static bool AllowBackground => _allowBackground;
+        public static bool AllowBackground => TavernInstances.IsTauri ? TauriBackground : _allowBackground;
+        internal static bool SillyBackground => _allowBackground;
+        internal static bool TauriBackground => _tauriBackground;
+        private static bool _tauriBackground;
+        internal static void SetTauriBackground(bool value) => Set(ref _tauriBackground, value);
 
         /// <summary>数据存放策略。</summary>
-        public static DataLocationMode DataLocation => _dataLocation;
+        public static DataLocationMode DataLocation => TavernInstances.IsTauri ? TauriLocation : SillyLocation;
+        internal static DataLocationMode SillyLocation => _dataLocation;
+        internal static DataLocationMode TauriLocation => _tauriLocation;
+        private static DataLocationMode _tauriLocation = DataLocationMode.Global;
+        internal static void SetTauriLocation(DataLocationMode value) => Set(ref _tauriLocation, value);
+        internal static void SetSillyLocation(DataLocationMode value) => Set(ref _dataLocation, value);
 
         /// <summary>全局数据目录。</summary>
         /// <summary>控制台里回显实际执行的启动命令。</summary>
@@ -490,7 +499,11 @@ namespace AstraBrew_Launcher.Services
 
         public static void SetAllowBackground(bool value) => Set(ref _allowBackground, value);
 
-        public static void SetDataLocation(DataLocationMode value) => Set(ref _dataLocation, value);
+        public static void SetDataLocation(DataLocationMode value)
+        {
+            if (TavernInstances.IsTauri) SetTauriLocation(value);
+            else SetSillyLocation(value);
+        }
 
         public static void SetShowStartupCommand(bool value) => Set(ref _showStartupCommand, value);
 
@@ -623,7 +636,8 @@ namespace AstraBrew_Launcher.Services
             _allowBackground = false;
             _backgroundChoice = null;
 
-            _dataLocation = DataLocationMode.Global;
+            _tauriLocation = _dataLocation = DataLocationMode.Global;
+            _tauriBackground = false;
             _showStartupCommand = true;
             _terminal = DefaultTerminal();
             _showCommandWindows = false;

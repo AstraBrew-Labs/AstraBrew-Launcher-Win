@@ -173,8 +173,17 @@ namespace AstraBrew_Launcher.Views
 
         private string TargetRoot => TavernExtensions.ThirdPartyRoot(_instance);
 
+        internal bool TourPreview { get; init; }
+
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
+            if (TourPreview)
+            {
+                UpdateTargetChrome();
+                RefreshRows();
+                return;
+            }
+
             if (!_hooked)
             {
                 TavernInstances.Changed += OnInstancesChanged;
@@ -231,6 +240,7 @@ namespace AstraBrew_Launcher.Views
             TavernInstance instance = TavernInstances.Current;
             _instance = instance;
 
+            SystemLabel.Visibility = SystemToggle.Visibility = !instance.Capabilities.SupportsSystemExtensions ? Visibility.Collapsed : Visibility.Visible;
             TargetPathText.Text = L.F("Ext.Target.GlobalPath", TavernExtensions.ThirdPartyRoot(instance));
             UserTargetPathText.Text = L.F("Ext.Target.UserPath", TavernExtensions.UserScopeRoot());
             TargetInstanceChipText.Text = $"{instance.KindLabel} · {instance.KernelLabel}";
@@ -375,7 +385,7 @@ namespace AstraBrew_Launcher.Views
             }
 
             // 侧栏角标跟着真实待更新数走，没有就整颗隐藏
-            App.MainWindow?.SetExtensionsBadge(pending);
+            if (!TourPreview) App.MainWindow?.SetExtensionsBadge(pending);
         }
 
         private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
@@ -718,6 +728,7 @@ namespace AstraBrew_Launcher.Views
                 button.IsEnabled = false;
             }
 
+            var instance = _instance;
             var targets = _all.Select(row => row.Source).ToList();
             (int checkedCount, int pending, string? error) = await TavernExtensions.CheckUpdatesAsync(targets);
 
@@ -727,8 +738,10 @@ namespace AstraBrew_Launcher.Views
                 done.IsEnabled = true;
             }
 
+            if (instance != TavernInstances.Current || !IsLoaded) return;
             if (error is not null)
             {
+                if (RuntimeProbe.LocateGit(LauncherSettings.Runtime) == null) { OfferGit(); return; }
                 Notify(L.Get("Ext.Check.Fail.Title"), error, NotifySeverity.Error);
                 return;
             }
@@ -742,7 +755,28 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
-            await ReloadAsync();
+            _all.Clear();
+            foreach (var target in targets) _all.Add(ToRow(target));
+            RefreshRows();
+            if (instance.IsTauri && pending > 0)
+            {
+                var confirm = new ContentDialog
+                {
+                    XamlRoot = XamlRoot, Title = L.Get("Ext.Check.New.Title"),
+                    Content = L.F("Versions.TT.UpdateExtensions", pending),
+                    PrimaryButtonText = L.Get("Versions.TT.Update"), CloseButtonText = L.Get("Versions.TT.Cancel")
+                };
+                if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+                _busy = true;
+                try
+                {
+                    await TavernExtensions.UpdateNativeAsync(targets);
+                    AppNotify.Success(L.Get("Ext.Check.UpToDate.Title"), L.F("Versions.TT.UpdatedExtensions", pending));
+                }
+                catch (Exception ex) { AppNotify.Error(L.Get("Ext.Check.Fail.Title"), ex.Message); }
+                finally { _busy = false; await ReloadAsync(); }
+                return;
+            }
 
             Notify(
                 L.Get(pending > 0 ? "Ext.Check.New.Title" : "Ext.Check.UpToDate.Title"),
@@ -751,6 +785,13 @@ namespace AstraBrew_Launcher.Views
                     : L.F("Ext.Check.UpToDate.Body", checkedCount),
                 pending > 0 ? NotifySeverity.Warning : NotifySeverity.Informational);
         }
+
+        internal static void OfferGit() => AppNotify.Warning("Git", L.Get("ExtS.Install.NoGit"),
+            L.Get("Settings.Group.Runtime.Title"), () =>
+            {
+                SettingsPage.OpenRuntimeSection();
+                App.MainWindow?.NavigateTo("settings");
+            });
 
         private void CopyTargetPath_Click(object sender, RoutedEventArgs e)
         {

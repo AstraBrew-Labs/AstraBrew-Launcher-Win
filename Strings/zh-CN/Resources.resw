@@ -296,13 +296,13 @@
     <value>数据存放</value>
   </data>
   <data name="Settings.Row.DataLocation.Description" xml:space="preserve">
-    <value>全局共享一份角色卡；独立存放便于迁移。</value>
+    <value>全局模式使用独立资源库，两个内核各自保留设置；随实例模式单独存放资源。</value>
   </data>
   <data name="Settings.Row.DataDir.Title" xml:space="preserve">
     <value>默认数据存放目录</value>
   </data>
   <data name="Settings.Row.DataDir.Description" xml:space="preserve">
-    <value>启动器的全部数据：设置、内置环境、内置酒馆实例、角色卡、配置与日志；更改后整体剪切到新位置</value>
+    <value>更改目录会移动全部设置、环境、实例、资源和日志，迁移完成后自动重新打开启动器</value>
   </data>
   <data name="Settings.Row.EchoCommands.Title" xml:space="preserve">
     <value>显示启动命令</value>
@@ -1183,17 +1183,89 @@
   <data name="Dashboard.Notify.Rescan.Missing" xml:space="preserve">
     <value>发现 {0} 个本地版本，其中 {1} 个缺少 Node 依赖。</value>
   </data>
+  <data name="Setup.Welcome.Title" xml:space="preserve">
+    <value>想先用哪款酒馆？</value>
+  </data>
+  <data name="Setup.Welcome.Hint" xml:space="preserve">
+    <value>只需安装一款。以后可在「版本管理」中添加另一款。</value>
+  </data>
+  <data name="Setup.Welcome.ST.Name" xml:space="preserve">
+    <value>设置 SillyTavern，支持浏览器、桌面和服务器</value>
+  </data>
+  <data name="Setup.Welcome.TT.Name" xml:space="preserve">
+    <value>设置 TauriTavern，独立桌面版</value>
+  </data>
+  <data name="Setup.Welcome.ST.Description" xml:space="preserve">
+    <value>用浏览器或桌面窗口聊天，也能搭建服务器。</value>
+  </data>
+  <data name="Setup.Welcome.TT.Description" xml:space="preserve">
+    <value>直接打开桌面应用，无需安装 SillyTavern。</value>
+  </data>
+  <data name="Setup.Welcome.ST.Tools" xml:space="preserve">
+    <value>可接入已有实例 · 检查 Node.js、Git 等工具</value>
+  </data>
+  <data name="Setup.Welcome.TT.Tools" xml:space="preserve">
+    <value>仅桌面模式 · 便携版只需 WebView2</value>
+  </data>
+  <data name="Setup.Welcome.Later" xml:space="preserve">
+    <value>稍后设置，进入启动器</value>
+  </data>
+  <data name="Setup.Action.ChangeEngine" xml:space="preserve">
+    <value>重选酒馆</value>
+  </data>
+  <data name="Setup.TT.Step1.Title" xml:space="preserve">
+    <value>导入 TauriTavern 数据</value>
+  </data>
+  <data name="Setup.TT.Step1.Hint" xml:space="preserve">
+    <value>查找独立版数据，确认导入后才会复制。</value>
+  </data>
+  <data name="Setup.TT.Source.Checking" xml:space="preserve">
+    <value>正在查找兼容版本…</value>
+  </data>
+  <data name="Setup.TT.Source.Retry" xml:space="preserve">
+    <value>请刷新列表或检查网络连接。</value>
+  </data>
+  <data name="Setup.TT.Source.Installed" xml:space="preserve">
+    <value>已安装 {0}，可以直接继续。</value>
+  </data>
+  <data name="Setup.TT.Source.Empty" xml:space="preserve">
+    <value>没有找到可安装的版本</value>
+  </data>
+  <data name="Setup.TT.Runtime.Install" xml:space="preserve">
+    <value>安装 WebView2</value>
+  </data>
+  <data name="Setup.TT.Runtime.Ready" xml:space="preserve">
+    <value>运行环境已就绪，无需安装其他工具。</value>
+  </data>
+  <data name="Setup.TT.Runtime.Missing" xml:space="preserve">
+    <value>启动器将下载并安装官方运行时。</value>
+  </data>
+  <data name="Setup.TT.Install.Action" xml:space="preserve">
+    <value>安装 TauriTavern</value>
+  </data>
+  <data name="Setup.TT.Shared.Title" xml:space="preserve">
+    <value>全局共享</value>
+  </data>
+  <data name="Setup.TT.Shared.Hint" xml:space="preserve">
+    <value>角色卡、聊天和世界书等资源可与其他酒馆共用。修改和删除会同步生效，设置和密钥各自保留。</value>
+  </data>
+  <data name="Setup.TT.Private.Title" xml:space="preserve">
+    <value>随实例保存</value>
+  </data>
+  <data name="Setup.TT.Resource.Path" xml:space="preserve">
+    <value>资源目录：{0}</value>
+  </data>
   <data name="Setup.Page.Badge" xml:space="preserve">
     <value>第一次用</value>
   </data>
   <data name="Setup.Page.Hint" xml:space="preserve">
-    <value>每步都能跳过，之后在设置里能重看。</value>
+    <value>跳过引导后，可在「版本管理」中安装酒馆。</value>
   </data>
   <data name="Setup.Step.Eyebrow" xml:space="preserve">
-    <value>第 {0} 步，共 {1} 步</value>
+    <value>{2}  ·  第 {0} 步，共 {1} 步</value>
   </data>
   <data name="Setup.Action.Skip" xml:space="preserve">
-    <value>先跳过</value>
+    <value>跳过引导</value>
   </data>
   <data name="Setup.Action.Back" xml:space="preserve">
     <value>上一步</value>
@@ -1208,28 +1280,28 @@
     <value>完成</value>
   </data>
   <data name="Setup.Step1.Title" xml:space="preserve">
-    <value>把旧数据搬过来</value>
+    <value>迁移已有数据</value>
   </data>
   <data name="Setup.Step1.Hint" xml:space="preserve">
-    <value>以前的聊天和角色能一起搬过来。不搬也行。</value>
+    <value>从其他启动器或旧版星酿导入数据。</value>
   </data>
   <data name="Setup.Step2.Title" xml:space="preserve">
-    <value>先看网络通不通</value>
+    <value>检查下载源</value>
   </data>
   <data name="Setup.Step2.Hint" xml:space="preserve">
-    <value>能上网、能开网页、能下载，才装得动酒馆。</value>
+    <value>测试网络连接，选择合适的下载源。</value>
   </data>
   <data name="Setup.Step3.Title" xml:space="preserve">
-    <value>装好要用的工具</value>
+    <value>准备运行环境</value>
   </data>
   <data name="Setup.Step3.Hint" xml:space="preserve">
-    <value>酒馆跑起来，得先有几个小工具撑着。</value>
+    <value>选择内置工具，或使用电脑上已有的环境。</value>
   </data>
   <data name="Setup.Step4.Title" xml:space="preserve">
-    <value>选一个酒馆用</value>
+    <value>添加 SillyTavern</value>
   </data>
   <data name="Setup.Step4.Hint" xml:space="preserve">
-    <value>用你装好的，或者让启动器装一份。</value>
+    <value>使用已有的本地实例，或安装内置版本。</value>
   </data>
   <data name="Setup.Notify.Failed.Title" xml:space="preserve">
     <value>这一步没能准备好</value>
@@ -1817,28 +1889,28 @@
     <value>装着呢</value>
   </data>
   <data name="Setup.Rail.Step1.Title" xml:space="preserve">
-    <value>搬数据</value>
+    <value>数据迁移</value>
   </data>
   <data name="Setup.Rail.Step1.Subtitle" xml:space="preserve">
-    <value>可跳过</value>
+    <value>可选</value>
   </data>
   <data name="Setup.Rail.Step2.Title" xml:space="preserve">
-    <value>测网络</value>
+    <value>检查下载源</value>
   </data>
   <data name="Setup.Rail.Step2.Subtitle" xml:space="preserve">
-    <value>要能通</value>
+    <value>连接与测速</value>
   </data>
   <data name="Setup.Rail.Step3.Title" xml:space="preserve">
-    <value>装工具</value>
+    <value>运行环境</value>
   </data>
   <data name="Setup.Rail.Step3.Subtitle" xml:space="preserve">
-    <value>要装齐</value>
+    <value>内置或系统工具</value>
   </data>
   <data name="Setup.Rail.Step4.Title" xml:space="preserve">
-    <value>选酒馆</value>
+    <value>添加实例</value>
   </data>
   <data name="Setup.Rail.Step4.Subtitle" xml:space="preserve">
-    <value>最后一步</value>
+    <value>内置或本地版本</value>
   </data>
   <data name="Setup.Rail.State.Active" xml:space="preserve">
     <value>正在进行</value>
@@ -1868,7 +1940,7 @@
     <value>开始整理</value>
   </data>
   <data name="Setup.S1.Intro" xml:space="preserve">
-    <value>不想搬就点「下一步」。搬的过程只复制和改名，不会删你的东西。</value>
+    <value>不需要迁移？直接点「下一步」。</value>
   </data>
   <data name="Setup.S3.Builtin.Title" xml:space="preserve">
     <value>启动器自带</value>
@@ -1896,6 +1968,60 @@
   </data>
   <data name="Setup.S3.Help" xml:space="preserve">
     <value>缺什么？</value>
+  </data>
+  <data name="Setup.S1.TT.Empty" xml:space="preserve">
+    <value>未找到独立版 TauriTavern 数据</value>
+  </data>
+  <data name="Setup.S1.TT.Found" xml:space="preserve">
+    <value>导入 TauriTavern 数据？</value>
+  </data>
+  <data name="Setup.S1.TT.Summary" xml:space="preserve">
+    <value>共 {0} 个文件 · {1} · 保留原始数据</value>
+  </data>
+  <data name="Setup.S1.TT.Destination" xml:space="preserve">
+    <value>复制到独立目录，不影响共享资源。</value>
+  </data>
+  <data name="Setup.S1.TT.Replace" xml:space="preserve">
+    <value>现有 TT 独立数据会先备份，再整体替换。</value>
+  </data>
+  <data name="Setup.S1.TT.Action" xml:space="preserve">
+    <value>确认导入</value>
+  </data>
+  <data name="Setup.S1.TT.Confirm" xml:space="preserve">
+    <value>将角色卡、聊天、扩展、设置和密钥复制到启动器。原始数据不变，后续使用 TauriTavern「随实例」模式。
+
+来源：{0}
+目标：{1}</value>
+  </data>
+  <data name="Setup.S1.TT.ConfirmReplace" xml:space="preserve">
+    <value>将先备份现有 TT 独立数据，再用导入的数据整体替换，不合并。包含聊天、扩展、设置和密钥。原始数据和 ST 不变，后续使用 TauriTavern「随实例」模式。
+
+来源：{0}
+目标：{1}</value>
+  </data>
+  <data name="Setup.S1.TT.Copying" xml:space="preserve">
+    <value>正在复制并校验数据…</value>
+  </data>
+  <data name="Setup.S1.TT.Done" xml:space="preserve">
+    <value>已导入，请使用 TT「随实例」模式</value>
+  </data>
+  <data name="Setup.S1.TT.RestoreFailed" xml:space="preserve">
+    <value>导入未完成，原数据已保留在备份目录：{0}</value>
+  </data>
+  <data name="Setup.S1.TT.Backup" xml:space="preserve">
+    <value>原有独立数据已备份到：{0}</value>
+  </data>
+  <data name="Setup.S1.TT.Busy" xml:space="preserve">
+    <value>请先从系统托盘退出 TauriTavern，再重试导入。</value>
+  </data>
+  <data name="Setup.S1.TT.Changed" xml:space="preserve">
+    <value>数据已变化或校验失败，请重新扫描后再导入。</value>
+  </data>
+  <data name="Setup.S1.TT.Files" xml:space="preserve">
+    <value>查看文件清单</value>
+  </data>
+  <data name="Setup.S1.TT.ModeWarning" xml:space="preserve">
+    <value>刚导入的数据保存在「随实例」中，选择全局共享不会使用这份数据。</value>
   </data>
   <data name="Setup.S1.Mode.Option.Count" xml:space="preserve">
     <value>2</value>
@@ -1934,10 +2060,10 @@
     <value>版本管理</value>
   </data>
   <data name="Version.Page.Subtitle" xml:space="preserve">
-    <value>内置实例锁定一份代码，本地实例可以并存多个；在这里切换、检查依赖与清理目录。</value>
+    <value>SillyTavern 和 TauriTavern 可以同时安装。设为当前后，下次启动将使用该酒馆。</value>
   </data>
   <data name="Version.Header.Current.Builtin" xml:space="preserve">
-    <value>当前 · 内置 {0}</value>
+    <value>当前 · {0} {1}</value>
   </data>
   <data name="Version.Header.Current.Local" xml:space="preserve">
     <value>当前 · 本地 {0}</value>
@@ -1955,13 +2081,10 @@
     <value>本地实例</value>
   </data>
   <data name="Version.Tab.BuiltinLabel" xml:space="preserve">
-    <value>内置实例</value>
+    <value>内置版本</value>
   </data>
   <data name="Version.Tab.Builtin.Name" xml:space="preserve">
-    <value>内置实例</value>
-  </data>
-  <data name="Version.Tab.CountLabel" xml:space="preserve">
-    <value>单实例</value>
+    <value>内置版本</value>
   </data>
   <data name="Version.Local.Card.Title" xml:space="preserve">
     <value>已扫描到的本地酒馆</value>
@@ -2042,7 +2165,7 @@
     <value>已切换实例</value>
   </data>
   <data name="Version.Local.Notify.Switched.Builtin" xml:space="preserve">
-    <value>后续启动将使用内置实例 {0}。本地实例仍保留在列表中，随时可以切回。</value>
+    <value>下次启动将使用内置 SillyTavern {0}。</value>
   </data>
   <data name="Version.Local.Notify.Switched.Local" xml:space="preserve">
     <value>后续启动将使用本地 {0}，目录：{1}</value>
@@ -2140,11 +2263,8 @@
   <data name="Version.Import.Unreadable.Body" xml:space="preserve">
     <value>没有找到 {0}，或者当前账户没有读取它的权限。</value>
   </data>
-  <data name="Version.Builtin.Card.Title" xml:space="preserve">
-    <value>内置酒馆</value>
-  </data>
   <data name="Version.Builtin.Card.Detail" xml:space="preserve">
-    <value>由启动器托管的唯一一份代码，只运行一个实例，不支持多开与版本共存。</value>
+    <value>支持普通、桌面和服务器模式。安装和更新需要 Git、Node.js 和 npm。</value>
   </data>
   <data name="Version.Builtin.State.Active" xml:space="preserve">
     <value>使用中</value>
@@ -2159,7 +2279,7 @@
     <value>待装依赖</value>
   </data>
   <data name="Version.Builtin.Action.Use" xml:space="preserve">
-    <value>使用内置实例</value>
+    <value>设为当前</value>
   </data>
   <data name="Version.Builtin.Current.Title" xml:space="preserve">
     <value>当前版本</value>
@@ -2318,7 +2438,7 @@
     <value>将从「设置 → 下载」里选的通道拉取源码，并接着安装 Node 依赖；需要 Git 与 Node.js 已就绪。</value>
   </data>
   <data name="Version.Builtin.Hint.NotActive" xml:space="preserve">
-    <value>换版会覆盖代码并重装依赖，不改变当前使用的实例；换版后点右上角「使用内置实例」即可启用。</value>
+    <value>换版只更新 SillyTavern 并重装依赖，不会切换当前酒馆。</value>
   </data>
   <data name="Version.Builtin.Hint.Staging" xml:space="preserve">
     <value>开发版跟随 staging 分支，切换同样覆盖当前代码。</value>
@@ -2428,19 +2548,19 @@
     <value>内置实例 {0} 的 Node 依赖已就位，可以在仪表盘启动。</value>
   </data>
   <data name="Version.Done.Deps.Inactive" xml:space="preserve">
-    <value>内置实例 {0} 的依赖已就位；切到内置实例即可启用。</value>
+    <value>SillyTavern {0} 的依赖已就绪，可将其设为当前酒馆。</value>
   </data>
   <data name="Version.Done.Switch.Active" xml:space="preserve">
     <value>内置实例现在使用 {0}，代码与依赖都已更新。</value>
   </data>
   <data name="Version.Done.Switch.Inactive" xml:space="preserve">
-    <value>内置实例的代码已更新为 {0}；切到内置实例即可启用。</value>
+    <value>SillyTavern 已切换到 {0}，当前酒馆未变。</value>
   </data>
   <data name="Version.Done.Install.Active" xml:space="preserve">
     <value>{0}；依赖也已就位，可以在仪表盘启动。</value>
   </data>
   <data name="Version.Done.Install.Inactive" xml:space="preserve">
-    <value>{0}；切到内置实例即可启用。</value>
+    <value>{0}；可将 SillyTavern 设为当前酒馆。</value>
   </data>
   <data name="Version.Done.ViewLog" xml:space="preserve">
     <value>查看日志</value>
@@ -2527,7 +2647,7 @@
     <value>本地 {0} 个实例 · 内置 1 个实例 · 当前使用 {1} {2}。</value>
   </data>
   <data name="Version.Scope.Builtin" xml:space="preserve">
-    <value>内置</value>
+    <value>内置 SillyTavern</value>
   </data>
   <data name="Version.Scope.Local" xml:space="preserve">
     <value>本地</value>
@@ -6088,6 +6208,9 @@
   <data name="Mg.Overwrite" xml:space="preserve">
     <value>目标目录里已有 {0} 个同名文件，确认迁移后会被覆盖（覆盖前会先备份）。</value>
   </data>
+  <data name="Mg.SharedTarget" xml:space="preserve">
+    <value>共享资源：{0}</value>
+  </data>
   <data name="Mg.Target" xml:space="preserve">
     <value>迁移目标：{0}</value>
   </data>
@@ -7037,13 +7160,13 @@
     <value>酒馆配置</value>
   </data>
   <data name="Setup.Step5.Hint" xml:space="preserve">
-    <value>生成 config.yaml，端口、模型与扩展都从这份文件读。</value>
+    <value>检查配置文件，缺失时可在这里创建。</value>
   </data>
   <data name="Setup.Rail.Step5.Title" xml:space="preserve">
     <value>酒馆配置</value>
   </data>
   <data name="Setup.Rail.Step5.Subtitle" xml:space="preserve">
-    <value>生成配置文件</value>
+    <value>检查配置文件</value>
   </data>
   <data name="Setup.S5.Found.Title" xml:space="preserve">
     <value>已找到配置文件</value>
@@ -7412,7 +7535,16 @@
     <value>开发调试</value>
   </data>
   <data name="Settings.Group.Dev.Hint" xml:space="preserve">
-    <value>排错用的开关，日常使用不需要改动。</value>
+    <value>重看使用导览或开启命令行窗口排查问题。</value>
+  </data>
+  <data name="Settings.Row.LauncherTour.Title" xml:space="preserve">
+    <value>启动器使用导览</value>
+  </data>
+  <data name="Settings.Row.LauncherTour.Description" xml:space="preserve">
+    <value>从仪表盘开始，按章节了解启动器的用法。不会重新安装酒馆或更改设置。</value>
+  </data>
+  <data name="Settings.Row.LauncherTour.Action" xml:space="preserve">
+    <value>重新查看</value>
   </data>
   <data name="Settings.Row.ShowCommandWindows.Title" xml:space="preserve">
     <value>调用命令行时显示窗口</value>
@@ -7459,69 +7591,23 @@
   <data name="Settings.Row.DataDir.PickTitle" xml:space="preserve">
     <value>选择数据存放目录</value>
   </data>
-  <data name="DataDir.Progress.Title" xml:space="preserve">
-
-    <value>正在迁移数据</value>
-
-  </data>
-
-  <data name="DataDir.Progress.Subtitle" xml:space="preserve">
-
-    <value>启动器会保持打开，完成后立即生效</value>
-
-  </data>
-
-  <data name="DataDir.Progress.Preparing" xml:space="preserve">
-
-    <value>正在统计要移动的文件…</value>
-
-  </data>
-
-  <data name="DataDir.Progress.Item" xml:space="preserve">
-
-    <value>正在移动：{0}</value>
-
-  </data>
-
-  <data name="DataDir.Progress.Finishing" xml:space="preserve">
-
-    <value>正在收尾…</value>
-
-  </data>
-
   <data name="DataDir.ErrorOk" xml:space="preserve">
 
     <value>确定</value>
 
   </data>
 
-  <data name="DataDir.MoveError.Generic" xml:space="preserve">
-
-    <value>未知错误</value>
-
+  <data name="Settings.Migration.Pm2Busy.Hint" xml:space="preserve">
+    <value>PM2（PID {0}）仍有托管应用。请先停止酒馆，检查 PM2 中的其他应用，待托管列表清空后重试。</value>
   </data>
-
-  <data name="DataDir.MoveError.HelperExited" xml:space="preserve">
-
-    <value>迁移助手异常退出。</value>
-
+  <data name="Settings.Migration.Pm2Unknown.Hint" xml:space="preserve">
+    <value>无法确认 PM2（PID {0}）是否空闲。请检查它是否属于当前启动器、启动器是否有权访问该进程，再重试。</value>
   </data>
-
-  <data name="DataDir.Done.AdminSubtitle" xml:space="preserve">
-    <value>新目录需要管理员权限</value>
+  <data name="Settings.Migration.Pm2Exit.Hint" xml:space="preserve">
+    <value>PM2（PID {0}）尚未退出。请稍候再试，或检查后台进程后重试。</value>
   </data>
-  <data name="DataDir.Done.AdminBody" xml:space="preserve">
-    <value>数据已移动到：{0}
-新目录只有管理员能写入，点下面的按钮会以管理员身份重新打开启动器。</value>
-  </data>
-  <data name="DataDir.Done.RestartAdmin" xml:space="preserve">
-    <value>以管理员身份重新打开</value>
-  </data>
-  <data name="DataDir.RelaunchAdmin.Failed.Title" xml:space="preserve">
-    <value>请以管理员身份重新打开</value>
-  </data>
-  <data name="DataDir.RelaunchAdmin.Failed.Body" xml:space="preserve">
-    <value>数据已在新位置。新目录需要管理员权限，请手动以管理员身份打开启动器，否则设置与日志写不进去。</value>
+  <data name="Settings.Migration.NodeBusy.Hint" xml:space="preserve">
+    <value>数据目录中的 Node.js 仍在运行（PID {0}）。请先关闭使用它的程序，再重试。</value>
   </data>
   <data name="DataDir.Confirm.Title" xml:space="preserve">
     <value>更改数据存放目录</value>
@@ -7533,10 +7619,10 @@
     <value>旧位置：{0}
 新位置：{1}
 
-启动器的全部数据（设置、内置环境、内置酒馆实例、data、日志等）会整体剪切到新位置（不是复制，旧位置不留副本）。迁移期间启动器保持打开，完成后立即生效。</value>
+启动器将先关闭，独立窗口会显示迁移进度。设置、内置环境、酒馆实例、资源和日志将全部移到新位置，旧位置不保留副本。迁移完成后启动器会自动重新打开。</value>
   </data>
   <data name="DataDir.Confirm.Move" xml:space="preserve">
-    <value>开始迁移</value>
+    <value>关闭并迁移</value>
   </data>
   <data name="DataDir.MoveError.Subtitle" xml:space="preserve">
 
@@ -7547,16 +7633,6 @@
   <data name="DataDir.MoveError.Body" xml:space="preserve">
     <value>无法把数据移动到新位置，旧位置的数据保持不变。
 {0}</value>
-  </data>
-  <data name="DataDir.Done.Title" xml:space="preserve">
-    <value>数据目录已更改</value>
-  </data>
-  <data name="DataDir.Done.Subtitle" xml:space="preserve">
-    <value>已立即生效，无需重启</value>
-  </data>
-  <data name="DataDir.Done.Body" xml:space="preserve">
-    <value>数据已移动到：{0}
-角色卡、配置、实例与内置环境都会从新位置读取。</value>
   </data>
   <data name="DataDir.Notify.Nested.Title" xml:space="preserve">
     <value>不能选择这里</value>
@@ -7584,12 +7660,6 @@
   </data>
   <data name="DataDir.Notify.Failed.Title" xml:space="preserve">
     <value>迁移失败</value>
-  </data>
-  <data name="DataDir.Notify.RegistryFail.Title" xml:space="preserve">
-    <value>写不了设置</value>
-  </data>
-  <data name="DataDir.Notify.RegistryFail.Body" xml:space="preserve">
-    <value>数据已移动到 {0}，但写入注册表失败：{1}。请检查权限后重试。</value>
   </data>
   <data name="Run.Log.Pm2Elevate" xml:space="preserve">
     <value>已结束低权限的 PM2 后台进程，接下来酒馆会以管理员权限启动</value>
@@ -7678,4 +7748,555 @@
   <data name="Settings.Font.Item.System" xml:space="preserve">
     <value>跟随系统</value>
   </data>
+  <data name="Versions.TT.Engine" xml:space="preserve">
+    <value>选择酒馆内核</value>
+  </data>
+  <data name="Versions.TT.Desktop" xml:space="preserve">
+    <value>仅支持原生桌面模式。需要 WebView2，无需安装 Node.js 或 Git。</value>
+  </data>
+  <data name="Versions.TT.Native" xml:space="preserve">
+    <value>TauriTavern 桌面窗口</value>
+  </data>
+  <data name="Versions.TT.NoAsset" xml:space="preserve">
+    <value>没有适用于 Windows {0} 的兼容便携版</value>
+  </data>
+  <data name="Versions.TT.NoDigest" xml:space="preserve">
+    <value>此版本没有可用的 SHA-256 校验值，暂不支持安装</value>
+  </data>
+  <data name="Versions.TT.Invalid" xml:space="preserve">
+    <value>文件校验未通过，请重新下载安装</value>
+  </data>
+  <data name="Versions.TT.Conflict" xml:space="preserve">
+    <value>目录或配置存在冲突，已停止操作，请检查 {0}</value>
+  </data>
+  <data name="Versions.TT.Space" xml:space="preserve">
+    <value>空间不足，无法备份共享资源。请释放空间或改用实例数据</value>
+  </data>
+  <data name="Versions.TT.Busy" xml:space="preserve">
+    <value>请先停止正在运行的酒馆，并等待其他启动器操作完成</value>
+  </data>
+  <data name="Versions.TT.WebInstall" xml:space="preserve">
+    <value>正在安装 WebView2</value>
+  </data>
+  <data name="Versions.TT.WebError" xml:space="preserve">
+    <value>安装 WebView2 后仍未检测到运行环境（退出码 {0}）</value>
+  </data>
+  <data name="Versions.TT.Releases" xml:space="preserve">
+    <value>可用版本</value>
+  </data>
+  <data name="Versions.TT.InstallTitle" xml:space="preserve">
+    <value>安装 TauriTavern</value>
+  </data>
+  <data name="Versions.TT.Use" xml:space="preserve">
+    <value>设为当前</value>
+  </data>
+  <data name="Versions.TT.Folder" xml:space="preserve">
+    <value>打开安装目录</value>
+  </data>
+  <data name="Versions.TT.Uninstall" xml:space="preserve">
+    <value>卸载 TauriTavern</value>
+  </data>
+  <data name="Versions.TT.KeepData" xml:space="preserve">
+    <value>仅移除启动器下载的程序，保留所有酒馆数据、设置和备份</value>
+  </data>
+  <data name="Versions.TT.Update" xml:space="preserve">
+    <value>更新</value>
+  </data>
+  <data name="Versions.TT.Switch" xml:space="preserve">
+    <value>切换版本</value>
+  </data>
+  <data name="Versions.TT.Recommended" xml:space="preserve">
+    <value>{0} · 正式版推荐</value>
+  </data>
+  <data name="Versions.TT.Select" xml:space="preserve">
+    <value>请安装并启用 TauriTavern</value>
+  </data>
+  <data name="Versions.TT.Prepare" xml:space="preserve">
+    <value>正在检查并准备酒馆数据</value>
+  </data>
+  <data name="Versions.TT.Window" xml:space="preserve">
+    <value>正在等待 TauriTavern 窗口</value>
+  </data>
+  <data name="Versions.TT.OtherTitle" xml:space="preserve">
+    <value>请先退出另一份 TauriTavern</value>
+  </data>
+  <data name="Versions.TT.OtherInstance" xml:space="preserve">
+    <value>另一份 TauriTavern 正在运行（PID {0}）：
+{1}
+
+它不会加载启动器指定的数据目录。请先保存内容，右键单击系统托盘中的 TauriTavern 图标，选择「退出」，再重试启动。仅关闭窗口可能会让它留在托盘中。</value>
+  </data>
+  <data name="Versions.TT.NoWindow" xml:space="preserve">
+    <value>TauriTavern 在主窗口出现前退出了。请确认系统托盘中没有另一份 TauriTavern，再重试启动。</value>
+  </data>
+  <data name="Versions.TT.WindowReady" xml:space="preserve">
+    <value>TauriTavern 主窗口已就绪（PID {0}），数据目录：{1}</value>
+  </data>
+  <data name="Versions.TT.Launched" xml:space="preserve">
+    <value>已创建 TauriTavern 启动进程（PID {0}），正在等待主窗口</value>
+  </data>
+  <data name="Versions.TT.Adopt" xml:space="preserve">
+    <value>已接管正在运行的 TauriTavern（PID {0}）</value>
+  </data>
+  <data name="Versions.TT.Exit" xml:space="preserve">
+    <value>TauriTavern 已退出，退出码 {0}</value>
+  </data>
+  <data name="Versions.TT.StopTitle" xml:space="preserve">
+    <value>关闭 TauriTavern？</value>
+  </data>
+  <data name="Versions.TT.NormalAction" xml:space="preserve">
+    <value>正常关闭</value>
+  </data>
+  <data name="Versions.TT.ForceAction" xml:space="preserve">
+    <value>强制关闭</value>
+  </data>
+  <data name="Versions.TT.ForceRestart" xml:space="preserve">
+    <value>强制关闭并重启</value>
+  </data>
+  <data name="Versions.TT.ForceTitle" xml:space="preserve">
+    <value>确认强制关闭 TauriTavern？</value>
+  </data>
+  <data name="Versions.TT.StillRunning" xml:space="preserve">
+    <value>TauriTavern 仍在运行</value>
+  </data>
+  <data name="Versions.TT.ForceBody" xml:space="preserve">
+    <value>将立即结束启动器管理的 TauriTavern（PID {0}）及其相关进程。未保存的聊天和设置可能丢失。若窗口已最小化到托盘，也可以取消并从托盘退出。</value>
+  </data>
+  <data name="Versions.TT.ForceLog" xml:space="preserve">
+    <value>正在强制关闭 TauriTavern（PID {0}）…</value>
+  </data>
+  <data name="Versions.TT.ForceFailed" xml:space="preserve">
+    <value>未能确认 TauriTavern 已退出，请检查进程状态后重试。</value>
+  </data>
+  <data name="Versions.TT.StopChanged" xml:space="preserve">
+    <value>受管进程已变化，已取消强制关闭。请确认当前进程后重试。</value>
+  </data>
+  <data name="Versions.TT.Stop" xml:space="preserve">
+    <value>正常关闭会请求 TauriTavern 退出。如果开启了「关闭到托盘」，它可能仍在后台运行。</value>
+  </data>
+  <data name="Versions.TT.Close" xml:space="preserve">
+    <value>TauriTavern 仍在运行。请保存内容，并从系统托盘退出 TauriTavern。</value>
+  </data>
+  <data name="Versions.TT.Pid" xml:space="preserve">
+    <value>进程 ID</value>
+  </data>
+  <data name="Versions.TT.Background" xml:space="preserve">
+    <value>关闭启动器后保留 TauriTavern 窗口，下次打开自动接管，无需 PM2</value>
+  </data>
+  <data name="Versions.TT.First" xml:space="preserve">
+    <value>首次共享酒馆资源</value>
+  </data>
+  <data name="Versions.TT.Sharing" xml:space="preserve">
+    <value>资源存放在启动器的 data\shared 目录，无需安装另一种酒馆。两边共用角色卡、聊天与群组、世界书、预设、用户扩展、背景、主题、快速回复、生成模板和素材。编辑或删除会同时影响两边。首次启动前会自动备份已有资源。设置、密钥和全局正则独立，需单独配置连接。</value>
+  </data>
+  <data name="Versions.TT.Backup" xml:space="preserve">
+    <value>备份并共享</value>
+  </data>
+  <data name="Versions.TT.Isolated" xml:space="preserve">
+    <value>改用独立数据</value>
+  </data>
+  <data name="Versions.TT.Private" xml:space="preserve">
+    <value>仅使用 TauriTavern 的独立资源和设置，不会合并或删除全局数据</value>
+  </data>
+  <data name="Versions.TT.Cancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="Versions.TT.Logs" xml:space="preserve">
+    <value>打开日志目录</value>
+  </data>
+  <data name="Versions.TT.Paths" xml:space="preserve">
+    <value>数据：{0}&#10;资源：{1}&#10;备份：{2}</value>
+  </data>
+  <data name="Versions.TT.Found" xml:space="preserve">
+    <value>找到 {0} 个兼容版本</value>
+  </data>
+  <data name="Setup.TT.Step2.Title" xml:space="preserve">
+    <value>检查下载源</value>
+  </data>
+  <data name="Setup.TT.Step2.Short" xml:space="preserve">
+    <value>获取 TT 版本列表</value>
+  </data>
+  <data name="Setup.TT.Step2.Hint" xml:space="preserve">
+    <value>查找适用于这台电脑的 Windows 便携版。</value>
+  </data>
+  <data name="Setup.TT.Step3.Title" xml:space="preserve">
+    <value>准备运行环境</value>
+  </data>
+  <data name="Setup.TT.Step3.Short" xml:space="preserve">
+    <value>检查 WebView2</value>
+  </data>
+  <data name="Setup.TT.Step3.Hint" xml:space="preserve">
+    <value>桌面窗口使用微软的 WebView2 运行时。</value>
+  </data>
+  <data name="Setup.TT.Step4.Title" xml:space="preserve">
+    <value>安装 TauriTavern</value>
+  </data>
+  <data name="Setup.TT.Step4.Short" xml:space="preserve">
+    <value>选择桌面版</value>
+  </data>
+  <data name="Setup.TT.Step4.Hint" xml:space="preserve">
+    <value>推荐正式版。想试用新功能，可选 Canary。</value>
+  </data>
+  <data name="Setup.TT.Step5.Title" xml:space="preserve">
+    <value>选择资源存放方式</value>
+  </data>
+  <data name="Setup.TT.Step5.Short" xml:space="preserve">
+    <value>共享或独立</value>
+  </data>
+  <data name="Setup.TT.Step5.Hint" xml:space="preserve">
+    <value>两种方式都能单独使用，之后可在设置中切换。</value>
+  </data>
+  <data name="Versions.TT.NoWinGet" xml:space="preserve">
+    <value>未找到 WinGet，请先在 Microsoft Store 安装或更新「应用安装程序」，或手动安装 Microsoft Edge WebView2 Evergreen 后重试</value>
+  </data>
+  <data name="Versions.TT.InitSettings" xml:space="preserve">
+    <value>请先启动一次 TauriTavern，完成初始化并退出后再修改扩展开关</value>
+  </data>
+  <data name="Versions.TT.UpdateExtensions" xml:space="preserve">
+    <value>有 {0} 个扩展可更新。请先关闭 TauriTavern，更新仅快进合并，不会覆盖本地修改。</value>
+  </data>
+  <data name="Versions.TT.UpdateFailed" xml:space="preserve">
+    <value>无法更新「{0}」，请检查网络、跟踪分支及本地修改</value>
+  </data>
+  <data name="Versions.TT.UpdatedExtensions" xml:space="preserve">
+    <value>已更新 {0} 个扩展</value>
+  </data>
+  <data name="Versions.TT.Stable" xml:space="preserve">
+    <value>正式版</value>
+  </data>
+  <data name="Versions.TT.Installed" xml:space="preserve">
+    <value>{0} · {1} · {2}</value>
+  </data>
+  <data name="Versions.TT.CheckFailed" xml:space="preserve">
+    <value>无法读取扩展的远程分支，请检查网络和 Git 仓库</value>
+  </data>
+  <data name="Versions.TT.SlowWindow" xml:space="preserve">
+    <value>进程已启动，但仍未检测到窗口。可以在控制台停止进程后重试。</value>
+  </data>
+  <data name="Versions.TT.Card.Canary" xml:space="preserve">
+    <value>Canary 测试版</value>
+  </data>
+  <data name="Versions.TT.Card.Footer" xml:space="preserve">
+    <value>切换只替换 TauriTavern 程序，不会删除酒馆数据或影响 SillyTavern。</value>
+  </data>
+  <data name="Versions.TT.Card.Hint" xml:space="preserve">
+    <value>安装前会自动检查 WebView2，并校验官方便携版。</value>
+  </data>
+  <data name="Versions.TT.Card.Notes" xml:space="preserve">
+    <value>{0} 更新日志</value>
+  </data>
+  <data name="Versions.TT.Card.Empty" xml:space="preserve">
+    <value>此渠道暂无可用版本</value>
+  </data>
+  <data name="Versions.TT.Card.Available" xml:space="preserve">
+    <value>发现新版本：{0}</value>
+  </data>
+  <data name="Versions.TT.Card.WebStatus" xml:space="preserve">
+    <value>WebView2 · {0}</value>
+  </data>
+  <data name="Versions.TT.Dev.Label" xml:space="preserve">
+    <value>开发版</value>
+  </data>
+  <data name="Versions.TT.Dev.Tools" xml:space="preserve">
+    <value>桌面源码版需要 WebView2、Git、Node.js 22.13+、pnpm 11、Rust stable 和 MSVC C++ 工具链。</value>
+  </data>
+  <data name="Versions.TT.Dev.Hint" xml:space="preserve">
+    <value>首次启动会在本机编译，可能需要较长时间。可在控制台查看进度。</value>
+  </data>
+  <data name="Versions.TT.Dev.Source" xml:space="preserve">
+    <value>跟踪 dev 分支</value>
+  </data>
+  <data name="Versions.TT.Dev.Install" xml:space="preserve">
+    <value>安装开发版</value>
+  </data>
+  <data name="Versions.TT.Dev.Update" xml:space="preserve">
+    <value>拉取更新并安装依赖</value>
+  </data>
+  <data name="Versions.TT.Dev.Continue" xml:space="preserve">
+    <value>继续安装</value>
+  </data>
+  <data name="Versions.TT.Dev.Installed" xml:space="preserve">
+    <value>安装于 {0}</value>
+  </data>
+  <data name="Versions.TT.Dev.Missing" xml:space="preserve">
+    <value>找不到 {0}。请安装开发工具后重启启动器。</value>
+  </data>
+  <data name="Versions.TT.Dev.NoBranch" xml:space="preserve">
+    <value>无法获取可运行的 TauriTavern dev 分支，请检查下载源和网络。</value>
+  </data>
+  <data name="Versions.TT.Dev.Changed" xml:space="preserve">
+    <value>下载期间 dev 分支发生变化，请刷新后重试。</value>
+  </data>
+  <data name="Versions.TT.Dev.Confirm" xml:space="preserve">
+    <value>将拉取 TauriTavern 的 dev 分支并执行 pnpm install，启动时执行 pnpm run tauri:dev。开发版会运行仓库与依赖中的代码，仅在信任来源时继续。
+
+首次编译需要 Rust、MSVC C++ 工具链和额外磁盘空间。切换版本或卸载会保留源码目录和编译缓存。</value>
+  </data>
+  <data name="Versions.TT.Dev.Resolve" xml:space="preserve">
+    <value>正在比对 dev 分支提交…</value>
+  </data>
+  <data name="Versions.TT.Dev.Build" xml:space="preserve">
+    <value>正在编译 TauriTavern · dev</value>
+  </data>
+  <data name="Versions.TT.Dev.Stop" xml:space="preserve">
+    <value>确定要取消本次 TauriTavern 开发版编译或关闭已启动的窗口吗？</value>
+  </data>
+  <data name="Versions.TT.Dev.Mirror" xml:space="preserve">
+    <value>TauriTavern 的镜像通道使用 GitCode，分支落后或缺少匹配的便携包时回退到 GitHub。</value>
+  </data>
+  <data name="Versions.TT.Dev.Keep" xml:space="preserve">
+    <value>移除启动器中的 TauriTavern 和已下载的便携包，保留酒馆数据、设置、备份、开发版源码和编译缓存。</value>
+  </data>
+  <data name="Setup.Tour.Skip.Label" xml:space="preserve">
+    <value>跳过导览</value>
+  </data>
+  <data name="Setup.Tour.Skip.Hint" xml:space="preserve">
+    <value>按 Esc 退出，可在设置的「高手版 → 开发调试」中重新查看</value>
+  </data>
+  <data name="Setup.Tour.Done.Label" xml:space="preserve">
+    <value>完成导览</value>
+  </data>
+  <data name="Setup.Tour.Intro.Hint" xml:space="preserve">
+    <value>这是只读导览，点「下一步」会自动切页。{0}</value>
+  </data>
+  <data name="Setup.Tour.Progress.Label" xml:space="preserve">
+    <value>{0} / {1}</value>
+  </data>
+  <data name="Setup.Tour.Launch.Title" xml:space="preserve">
+    <value>从仪表盘启动酒馆</value>
+  </data>
+  <data name="Setup.Tour.Missing.Hint" xml:space="preserve">
+    <value>先到「版本管理」安装酒馆或添加本地实例。准备好后，回到这里点「启动服务」。</value>
+  </data>
+  <data name="Setup.Tour.Tauri.Hint" xml:space="preserve">
+    <value>点「启动服务」打开 TauriTavern。用「访问酒馆」找回窗口，用「停止」退出酒馆。</value>
+  </data>
+  <data name="Setup.Tour.Desktop.Hint" xml:space="preserve">
+    <value>点「启动服务」在独立窗口中使用 SillyTavern。运行后，可在这里重新打开窗口、重启或停止服务。</value>
+  </data>
+  <data name="Setup.Tour.Server.Hint" xml:space="preserve">
+    <value>点「启动服务」运行 SillyTavern 服务器。运行后，点「访问酒馆」查看访问地址，点「停止」关闭服务。</value>
+  </data>
+  <data name="Setup.Tour.Browser.Hint" xml:space="preserve">
+    <value>点「启动服务」运行 SillyTavern。关掉浏览器不等于停止服务，点「访问酒馆」可以重新打开，点「停止」才会关闭服务。</value>
+  </data>
+  <data name="Setup.Tour.Instance.Title" xml:space="preserve">
+    <value>选择要用的酒馆</value>
+  </data>
+  <data name="Setup.Tour.Instance.Hint" xml:space="preserve">
+    <value>先停止酒馆，再从「酒馆版本」里选择已安装的实例。标题栏会显示当前选择，下次启动就用它。</value>
+  </data>
+  <data name="Setup.Tour.Add.Hint" xml:space="preserve">
+    <value>添加实例后，这里会列出可选的酒馆。切换前先停止正在运行的酒馆。</value>
+  </data>
+  <data name="Setup.Tour.Versions.Title" xml:space="preserve">
+    <value>安装和切换酒馆</value>
+  </data>
+  <data name="Setup.Tour.Versions.Hint" xml:space="preserve">
+    <value>在「内置版本」里选 SillyTavern 或 TauriTavern。这里只切换管理对象，安装后点「设为当前」才会切换启动实例。</value>
+  </data>
+  <data name="Setup.Tour.Config.Title" xml:space="preserve">
+    <value>查看当前酒馆的配置</value>
+  </data>
+  <data name="Setup.Tour.TauriConfig.Hint" xml:space="preserve">
+    <value>TauriTavern 只支持桌面模式，无需设置端口。在「酒馆配置」里可以打开数据目录和日志目录。</value>
+  </data>
+  <data name="Setup.Tour.SillyConfig.Hint" xml:space="preserve">
+    <value>这里是 SillyTavern 的监听端口。启动提示端口被占用时，先停服，再换一个可用端口，保存后重新启动。</value>
+  </data>
+  <data name="Setup.Tour.Resources.Title" xml:space="preserve">
+    <value>导入角色卡和世界书</value>
+  </data>
+  <data name="Setup.Tour.Shared.Hint" xml:space="preserve">
+    <value>这里按角色卡、世界书、聊天和预设分类。当前使用全局目录，删除共享资源会影响其他共用它的酒馆。</value>
+  </data>
+  <data name="Setup.Tour.Private.Hint" xml:space="preserve">
+    <value>这里按角色卡、世界书、聊天和预设分类。当前数据随实例保存，导入的内容不会自动出现在其他酒馆里。</value>
+  </data>
+  <data name="Setup.Tour.Extensions.Title" xml:space="preserve">
+    <value>管理酒馆扩展</value>
+  </data>
+  <data name="Setup.Tour.TauriExtensions.Hint" xml:space="preserve">
+    <value>按名称搜索扩展，在对应行更新或停用。TauriTavern 只管理前端扩展，改开关前先停止酒馆，避免设置冲突。</value>
+  </data>
+  <data name="Setup.Tour.SillyExtensions.Hint" xml:space="preserve">
+    <value>按名称搜索扩展，在对应行更新或停用。如果安装后界面异常，先停用最近添加的扩展再试。</value>
+  </data>
+  <data name="Setup.Tour.Logs.Title" xml:space="preserve">
+    <value>回查之前的记录</value>
+  </data>
+  <data name="Setup.Tour.Logs.Hint" xml:space="preserve">
+    <value>下载失败时，到启动器日志里选「下载日志」。酒馆运行异常时，切到「酒馆日志」查看当时的输出。</value>
+  </data>
+  <data name="Setup.Tour.Chapter.Label" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Setup.Tour.Chapters.Label" xml:space="preserve">
+    <value>跳到其他章节</value>
+  </data>
+  <data name="Setup.Tour.Workbench.Label" xml:space="preserve">
+    <value>工作台</value>
+  </data>
+  <data name="Setup.Tour.Sample.Name" xml:space="preserve">
+    <value>星酿向导 · 示例</value>
+  </data>
+  <data name="Setup.Tour.Sample.Label" xml:space="preserve">
+    <value>导览示例，不写入磁盘</value>
+  </data>
+  <data name="Setup.Tour.Sample.Description" xml:space="preserve">
+    <value>她是酒馆的向导，喜欢收集远方的故事。</value>
+  </data>
+  <data name="Setup.Tour.Sample.Greeting" xml:space="preserve">
+    <value>欢迎光临！今天想从哪里开始？</value>
+  </data>
+  <data name="Setup.Tour.ReadOnly.Label" xml:space="preserve">
+    <value>只读示例</value>
+  </data>
+  <data name="Setup.Tour.Modes.Title" xml:space="preserve">
+    <value>选择启动方式</value>
+  </data>
+  <data name="Setup.Tour.NativeMode.Hint" xml:space="preserve">
+    <value>TauriTavern 只支持桌面窗口。切回 SillyTavern 时，会恢复之前选择的浏览器、桌面或服务器模式。</value>
+  </data>
+  <data name="Setup.Tour.SillyModes.Hint" xml:space="preserve">
+    <value>普通模式用浏览器，桌面模式用独立窗口。需要其他设备访问时再选服务器模式，并检查访问范围。</value>
+  </data>
+  <data name="Setup.Tour.Channels.Title" xml:space="preserve">
+    <value>选好渠道再换版</value>
+  </data>
+  <data name="Setup.Tour.NativeChannels.Hint" xml:space="preserve">
+    <value>日常使用选正式版，尝鲜选 Canary。开发版从源码运行，需要额外工具。换版前先停止酒馆，再选版本并确认。</value>
+  </data>
+  <data name="Setup.Tour.SillyChannels.Hint" xml:space="preserve">
+    <value>日常使用选稳定版，测试新功能选开发版。换版前先停止酒馆，再从下拉框选版本并确认。</value>
+  </data>
+  <data name="Setup.Tour.Local.Title" xml:space="preserve">
+    <value>已有 SillyTavern？</value>
+  </data>
+  <data name="Setup.Tour.Local.Hint" xml:space="preserve">
+    <value>在「本地实例」扫描或手动添加已有的 SillyTavern，补齐依赖后设为当前。只用内置版本可以跳过这一步。</value>
+  </data>
+  <data name="Setup.Tour.Location.Title" xml:space="preserve">
+    <value>找到数据和备份</value>
+  </data>
+  <data name="Setup.Tour.Location.Hint" xml:space="preserve">
+    <value>这里列出了当前数据、资源和备份路径。要更换存放方式，先停止酒馆，再通过下方按钮进入设置。</value>
+  </data>
+  <data name="Setup.Tour.Access.Title" xml:space="preserve">
+    <value>控制谁能访问</value>
+  </data>
+  <data name="Setup.Tour.Access.Hint" xml:space="preserve">
+    <value>仅在本机使用时无需开放局域网。要连接其他设备，先确认监听范围和白名单，避免把酒馆暴露给无关设备。</value>
+  </data>
+  <data name="Setup.Tour.Library.Title" xml:space="preserve">
+    <value>先选资源分类</value>
+  </data>
+  <data name="Setup.Tour.Resources.Hint" xml:space="preserve">
+    <value>先切到对应分类，再点右上角的导入按钮。角色卡可用 PNG 或 JSON 文件。导览里的示例不会放进你的资源库。</value>
+  </data>
+  <data name="Setup.Tour.Edit.Title" xml:space="preserve">
+    <value>预览后打开工作台</value>
+  </data>
+  <data name="Setup.Tour.Edit.Hint" xml:space="preserve">
+    <value>从左侧选中一张卡，在右侧核对内容，点「打开工作台」编辑。世界书和预设也可以这样打开，聊天只能查看。</value>
+  </data>
+  <data name="Setup.Tour.Editor.Title" xml:space="preserve">
+    <value>编辑角色设定</value>
+  </data>
+  <data name="Setup.Tour.Editor.Hint" xml:space="preserve">
+    <value>角色卡工作台可以编辑描述、性格和开场白。点文本框旁的展开按钮，大段内容会更方便编辑。</value>
+  </data>
+  <data name="Setup.Tour.Save.Title" xml:space="preserve">
+    <value>看清保存状态再离开</value>
+  </data>
+  <data name="Setup.Tour.Save.Hint" xml:space="preserve">
+    <value>实际编辑会自动写回原文件。改错可用撤销或重做，保存失败请先重试，看到「已保存」再点「完成」。</value>
+  </data>
+  <data name="Setup.Tour.Install.Title" xml:space="preserve">
+    <value>安装前先看作用域</value>
+  </data>
+  <data name="Setup.Tour.Install.Hint" xml:space="preserve">
+    <value>点「安装扩展」填入仓库地址或导入离线包。先核对目标酒馆，再选择用户或全局目录。只安装可信来源的扩展。</value>
+  </data>
+  <data name="Setup.Tour.Console.Title" xml:space="preserve">
+    <value>观察启动过程</value>
+  </data>
+  <data name="Setup.Tour.Console.Hint" xml:space="preserve">
+    <value>顶部显示当前状态，运行后还能看到进程信息。启动卡住时，先查看下方最后几条输出，不要反复点启动。</value>
+  </data>
+  <data name="Setup.Tour.Export.Title" xml:space="preserve">
+    <value>保留现场再排查</value>
+  </data>
+  <data name="Setup.Tour.Export.Hint" xml:space="preserve">
+    <value>点「导出」保存本次控制台输出。向他人求助前，先遮掉密钥、私人路径和聊天内容。</value>
+  </data>
+  <data name="Setup.Tour.Filter.Title" xml:space="preserve">
+    <value>缩小排查范围</value>
+  </data>
+  <data name="Setup.Tour.Filter.Hint" xml:space="preserve">
+    <value>先选出错的日期，再用级别筛选警告和错误。找到报错后，可以恢复显示普通信息，查看出错前发生了什么。</value>
+  </data>
+  <data name="Setup.Tour.Search.Title" xml:space="preserve">
+    <value>快速找到设置</value>
+  </data>
+  <data name="Setup.Tour.Search.Hint" xml:space="preserve">
+    <value>输入「主题」「语言」或「运行环境」等关键词，选中结果即可定位。找不到某项时，可以切换到高手版。</value>
+  </data>
+  <data name="Setup.Tour.Level.Title" xml:space="preserve">
+    <value>需要更多选项时切换</value>
+  </data>
+  <data name="Setup.Tour.Level.Hint" xml:space="preserve">
+    <value>小白版只展示常用项。切到高手版，可以调整缩放、数据存放方式和代理。更改数据位置前先停止酒馆。</value>
+  </data>
+  <data name="Setup.Tour.Storage.Title" xml:space="preserve">
+    <value>切换数据存放方式</value>
+  </data>
+  <data name="Setup.Tour.Storage.Hint" xml:space="preserve">
+    <value>先停止酒馆。全局模式共用资源，随实例保存则相互独立。切换只改变使用的目录，不会自动合并两边的内容。</value>
+  </data>
+  <data name="Setup.Tour.Runtime.Title" xml:space="preserve">
+    <value>检查和修复运行环境</value>
+  </data>
+  <data name="Setup.Tour.NativeRuntime.Hint" xml:space="preserve">
+    <value>启动失败时先点「重新检测」。TauriTavern 正式版需要 WebView2，不需要 Node.js。开发版还要检查源码工具。</value>
+  </data>
+  <data name="Setup.Tour.SillyRuntime.Hint" xml:space="preserve">
+    <value>启动失败时先重新检测 Git、Node.js 和 npm，按提示补齐缺失项。桌面模式还需要 WebView2。</value>
+  </data>
+  <data name="Setup.Tour.Update.Title" xml:space="preserve">
+    <value>更新启动器本身</value>
+  </data>
+  <data name="Setup.Tour.Update.Hint" xml:space="preserve">
+    <value>这里检查的是启动器版本。通常保留默认更新通道即可。要更新 SillyTavern 或 TauriTavern，请去「版本管理」。</value>
+  </data>
+  <data name="Setup.Tour.Help.Title" xml:space="preserve">
+    <value>随时回来查用法</value>
+  </data>
+  <data name="Setup.Tour.Help.Hint" xml:space="preserve">
+    <value>需要详细说明时可以打开文档。要重看导览，请到「设置」切换为「高手版」，在「开发调试」中点「重新查看」。</value>
+  </data>
+  <data name="Setup.Tour.Preview.Label" xml:space="preserve">
+    <value>导览预览</value>
+  </data>
+  <data name="Setup.Tour.Offline.Label" xml:space="preserve">
+    <value>导览中不联网获取版本列表</value>
+  </data>
+  <data name="Setup.Tour.Background.Title" xml:space="preserve">
+    <value>关闭启动器后继续运行</value>
+  </data>
+  <data name="Setup.Tour.Background.Hint" xml:space="preserve">
+    <value>打开后，关闭启动器会保留 TauriTavern 窗口，下次打开启动器可继续管理。要彻底退出酒馆，请先点「停止」。</value>
+  </data>
+  <data name="Setup.Tour.ServerBackground.Hint" xml:space="preserve">
+    <value>服务器模式可用 PM2 在关闭启动器后继续运行。要结束服务，请在仪表盘点「停止」，不要只关启动器。</value>
+  </data>
+  <data name="Setup.Tour.DefaultMode.Title" xml:space="preserve">
+    <value>设置默认启动方式</value>
+  </data>
+  <data name="Setup.Tour.DefaultMode.Hint" xml:space="preserve">
+    <value>这里和仪表盘使用同一个启动方式。停止酒馆后调整，下次启动就会按新的方式打开。</value>
+  </data>
+  <data name="Settings.Migration.OtherWindow.Hint" xml:space="preserve"><value>请先关闭其他启动器窗口，再重试迁移。</value></data>
+  <data name="Settings.Migration.Reserved.Hint" xml:space="preserve"><value>不能移动程序、临时文件或运行锁所在的目录，请选择其他位置。</value></data>
+  <data name="Settings.Migration.Updater.Hint" xml:space="preserve"><value>独立迁移窗口未能接手。请确认更新器完整且与启动器版本匹配，并使用当前 Windows 账户授权。</value></data>
 </root>

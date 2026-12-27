@@ -37,6 +37,7 @@ namespace AstraBrew_Launcher.Services
         /// 这次是不是 PM2 在管。关启动器要不要保活、停止走哪条路，全看这一个字段。
         /// 勾了「继续运行」但 PM2 起不来时是 false（已回退直连），此时关窗照样会杀。
         /// </summary>
+        public bool Native { get; init; }
         public bool ManagedByPm2 { get; init; }
 
         public static TavernProcessState None { get; } = new(
@@ -74,7 +75,7 @@ namespace AstraBrew_Launcher.Services
     /// 线程约定：公开方法都在 UI 线程调用；<see cref="Changed"/> 与 <see cref="Logged"/>
     /// 一律在 UI 线程触发，订阅者可以直接改控件。
     /// </summary>
-    public static class TavernRuntime
+    public static partial class TavernRuntime
     {
         /// <summary>日志上限：再多也不会有人往上翻，留着只是占内存。</summary>
         internal const int MaxLogLines = 2000;
@@ -136,6 +137,7 @@ namespace AstraBrew_Launcher.Services
         public static IReadOnlyList<TavernLogEntry> Logs => _logs;
 
         public static bool IsRunning => _state.IsRunning;
+        internal static bool CanRequestStop => IsRunning || _state is { Native: true, State: TavernRunState.Starting, HasProcess: true };
 
         /// <summary>
         /// 当前持有子进程时把它交出去：仪表盘要采样 CPU / 内存，得拿到 <see cref="Process"/>。
@@ -147,7 +149,7 @@ namespace AstraBrew_Launcher.Services
             {
                 lock (Gate)
                 {
-                    return _process;
+                    return _devWindow ?? _process;
                 }
             }
         }
@@ -160,7 +162,7 @@ namespace AstraBrew_Launcher.Services
         /// 仪表盘还会一直显示上次跑的 11451。停止时快照里的 Port 不清空，
         /// 所以要靠状态判断，不能只看 Port 有没有值。
         /// </summary>
-        public static int CurrentPort => _state.State is TavernRunState.Starting or TavernRunState.Running
+        public static int CurrentPort => !TavernInstances.Current.Capabilities.SupportsPort ? 0 : _state.State is TavernRunState.Starting or TavernRunState.Running
             && _state.Port > 0
                 ? _state.Port
                 : ReadPort(ResolveConfigPath());
@@ -176,57 +178,17 @@ namespace AstraBrew_Launcher.Services
         {
             TavernInstance instance = TavernInstances.Current;
 
-            return LauncherSettings.DataLocation == DataLocationMode.Global
-                ? Path.GetDirectoryName(GlobalTavernConfig.ActivePath) ?? Path.Combine(DataPaths.Root, "sillytavern")
-                : instance.Path;
+            return instance.IsTauri || LauncherSettings.DataLocation == DataLocationMode.Global
+                ? ResolveProfileRoot() : instance.Path;
         }
 
         /// <summary>
-        /// 酒馆真正读写的 user 数据层：<c>default-user</c>、<c>settings.json</c>、角色卡、扩展都在这一层下面。
-        ///
-        /// 与 <see cref="ResolveDataRoot"/> 的差别在实例模式：那个方法返回的是代码目录，
-        /// 而酒馆没传 <c>--dataRoot</c> 时用的是「代码目录下 data」。
-        ///
-        /// 还有一层现实：刚把数据位置从实例切到全局时，全局目录里只有一个空的
-        /// <c>_storage</c>，全部资源仍在实例的 <c>data</c> 下。拿「有没有 default-user」
-        /// 当判据，没有就回退另一处——否则资源页会突然变空，看起来像数据被删了。
+        /// 资源管理和监听始终使用实体目录，不能通过某个内核的目录联接或回退到另一数据模式。
         /// </summary>
-        public static string ResolveUserRoot()
-        {
-            bool global = LauncherSettings.DataLocation == DataLocationMode.Global;
+        public static string ResolveUserRoot() => SharedTavernData.Current.Library(TavernInstances.Current, LauncherSettings.DataLocation);
 
-            string preferred = global
-                ? Path.GetDirectoryName(GlobalTavernConfig.ActivePath) ?? Path.Combine(DataPaths.Root, "sillytavern")
-                : Path.Combine(TavernInstances.Current.Path, "data");
-
-            string alternate = global
-                ? Path.Combine(TavernInstances.Current.Path, "data")
-                : Path.GetDirectoryName(GlobalTavernConfig.ActivePath) ?? Path.Combine(DataPaths.Root, "sillytavern");
-
-            if (HasUserLayer(preferred))
-            {
-                return preferred;
-            }
-
-            return HasUserLayer(alternate) ? alternate : preferred;
-        }
-
-        /// <summary>
-        /// 这一层算不算「被酒馆用过」：有 <c>default-user</c>，或者干脆就有一只 settings.json。
-        /// 只看目录存不存在不够——酒馆建了空壳目录就走了，里面什么都没有。
-        /// </summary>
-        private static bool HasUserLayer(string root)
-        {
-            try
-            {
-                return Directory.Exists(Path.Combine(root, "default-user"))
-                    || File.Exists(Path.Combine(root, "settings.json"));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                return false;
-            }
-        }
+        /// <summary>配置、用户偏好、访问日志等始终属于当前内核。</summary>
+        internal static string ResolveProfileRoot() => SharedTavernData.Current.Profile(TavernInstances.Current, LauncherSettings.DataLocation);
 
         /// <summary>user 数据层里的 <c>default-user</c>；酒馆的多用户布局里它就是主用户目录。</summary>
         public static string ResolveDefaultUser() => Path.Combine(ResolveUserRoot(), "default-user");
@@ -262,6 +224,7 @@ namespace AstraBrew_Launcher.Services
                 _state = _state with
                 {
                     State = TavernRunState.Starting,
+                    Native = TavernInstances.IsTauri, Port = 0, Url = "",
                     Error = null,
                     StartedAt = null,
                 };
@@ -275,7 +238,7 @@ namespace AstraBrew_Launcher.Services
 
             try
             {
-                await Task.Run(StartCoreAsync).ConfigureAwait(false);
+                await Task.Run(LaunchEngineAsync).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -457,6 +420,7 @@ namespace AstraBrew_Launcher.Services
                 AddLogKey(TavernLogKind.Warning, "Run.Log.Pm2Unavailable");
             }
 
+            if (dataRoot != null) CheckDataIdle(Closing.Token);
             Stage("Dashboard.Phase.Port");
             // ---------- 5. 端口 ----------
             // 先自己动手：占用者是「我们内置的那份 node」时直接结束掉（多半是上次没退干净的残留），
@@ -500,6 +464,11 @@ namespace AstraBrew_Launcher.Services
 
             if (dataRoot is { Length: > 0 })
             {
+                // Only migrate after PM2 adoption and port checks, never under a live server.
+                Stage("Versions.TT.Prepare");
+                SharedTavernData.Current.Prepare(TavernEngine.SillyTavern, Closing.Token);
+                LibraryCache.Invalidate();
+                TavernMetricsService.Invalidate();
                 arguments.Add("--configPath");
                 arguments.Add(configPath);
                 arguments.Add("--dataRoot");
@@ -606,6 +575,7 @@ namespace AstraBrew_Launcher.Services
                     }
 
                     Raise();
+                    TavernLease.Record(app?.Pid);
                     AddLogKey(TavernLogKind.Info, "Run.Log.Pm2Started", pm2Name, app?.Pid ?? 0, port);
 
                     Stage("Dashboard.Phase.Waiting");
@@ -713,6 +683,7 @@ namespace AstraBrew_Launcher.Services
             }
 
             Raise();
+            TavernLease.Record(process.Id);
             AddLogKey(TavernLogKind.Info, "Run.Log.Started", process.Id, port);
 
             Stage("Dashboard.Phase.Waiting");
@@ -944,6 +915,7 @@ namespace AstraBrew_Launcher.Services
             // 把它截一段补进日志页，否则「酒馆」页签只有启动器自己那几行
             int imported = ImportPm2History(app.Name);
 
+            TavernLease.Record(app.Pid);
             StartTail(app.Name, adopted: true);
             Raise();
             AddLogKey(TavernLogKind.Info, "Run.Log.Config", configPath);
@@ -968,7 +940,21 @@ namespace AstraBrew_Launcher.Services
         /// </summary>
         public static async Task AdoptExistingAsync()
         {
-            if (!Pm2Service.IsAvailable || !LauncherSettings.AllowBackground)
+            if (TavernInstances.IsTauri)
+            {
+                if (_state.HasProcess || _state.IsBusy) return;
+                _queue ??= DispatcherQueue.GetForCurrentThread();
+                if (TavernLease.FindTauri() is { } native)
+                {
+                    _startTicks = Stopwatch.GetTimestamp();
+                    _stage = "Versions.TT.Window";
+                    try { TrackNative(native, true); } catch (Exception e) { native.Dispose(); RuntimeLog.Warn(e.Message); }
+                }
+                return;
+            }
+            // jlist 会启动守护进程；没有可接管的 daemon 时不要重新占用刚迁移的 Node。
+            if (!TavernInstances.Current.Capabilities.UsesPm2 || !LauncherSettings.AllowBackground ||
+                !Pm2Service.DaemonRunning || !Pm2Service.IsAvailable)
             {
                 return;
             }
@@ -1252,6 +1238,13 @@ namespace AstraBrew_Launcher.Services
         /// </summary>
         public static async Task StopAsync(bool force = false)
         {
+            if (_state is { Native: true } native)
+            {
+                bool stopped = await StopNativeAsync(native, force).ConfigureAwait(false);
+                if (!stopped && !force && CanRequestStop && ReferenceEquals(_state, native))
+                    AppNotify.Warning("TauriTavern", L.Get("Versions.TT.Close"));
+                return;
+            }
             ActivityLog.Record(ActivityCategory.Service, L.Get("Activity.Service.Stop"));
 
             // PM2 分支必须放在最前：下面的实现第一个判断就是「_process 为空就返回」，
@@ -1336,6 +1329,7 @@ namespace AstraBrew_Launcher.Services
         public static async Task RestartAsync()
         {
             await StopAsync().ConfigureAwait(false);
+            if (_state.Native && _state.HasProcess) return;
 
             // 停止的收尾（FinishStopped）是投递到 UI 线程执行的，而这里跑在后台线程上。
             // 不等它落地，下面 StartAsync 会看到状态还是「停止中」并直接返回——
@@ -1388,6 +1382,22 @@ namespace AstraBrew_Launcher.Services
         /// <returns>端口是否已释放。false 表示还被别的进程占着。</returns>
         public static bool Shutdown(TimeSpan? portWait = null)
         {
+            if (_state.Native)
+            {
+                try
+                {
+                    if (_process is not { } root || !NativeOwner(root)) return true;
+                    if (_developing)
+                    {
+                        using var window = TauriDevJob.Window(root, TauriData.Current.DebugExe);
+                        if (window == null && _state.State == TavernRunState.Starting) TauriDevJob.Cancel(root);
+                        else TauriWindows.RequestClose(window);
+                    }
+                    else TauriWindows.RequestClose(root);
+                }
+                catch (Exception e) { RuntimeLog.Warn(e.Message); }
+                return true;
+            }
             TimeSpan budget = portWait ?? TimeSpan.FromSeconds(3);
             var clock = Stopwatch.StartNew();
 
@@ -1739,7 +1749,7 @@ namespace AstraBrew_Launcher.Services
             if (LauncherSettings.DataLocation == DataLocationMode.Global)
             {
                 string config = GlobalTavernConfig.ActivePath;
-                return (config, Path.GetDirectoryName(config) ?? Path.Combine(DataPaths.Root, "sillytavern"));
+                return (config, SharedTavernData.Current.SillyProfile);
             }
 
             return (Path.Combine(instance.Path, "config.yaml"), null);

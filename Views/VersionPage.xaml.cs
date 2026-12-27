@@ -65,7 +65,7 @@ namespace AstraBrew_Launcher.Views
     /// <summary>
     /// 版本管理：两个独立页签。
     /// 「本地实例」是列表——用户已有的多个酒馆目录可以并存；
-    /// 「内置实例」是单张管理卡——启动器只托管一份代码，支持切换版本但不支持版本共存。
+    /// 「内置版本」同时管理 SillyTavern 和 TauriTavern，每种内核一份。
     ///
     /// 本页不持有任何实例状态：清单与「当前使用哪一份」都在
     /// <see cref="TavernInstances"/>，这里只负责渲染与派发动作。
@@ -120,8 +120,32 @@ namespace AstraBrew_Launcher.Views
 
         internal static bool FocusCurrent { get; set; }
 
+        internal bool TourPreview { get; init; }
+
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
+            if (TourPreview)
+            {
+                // 原版本页仍在同一窗口内，避免预览的选项取消用户原来的选择。
+                LocalTab.GroupName = BuiltinTab.GroupName = "TourVersionTabs";
+                SillyEngine.GroupName = TauriEngine.GroupName = "TourBuiltinEngine";
+                StableChip.GroupName = StagingChip.GroupName = DevelopmentChip.GroupName = "TourChannel";
+                // 只展示本地目录和已知版本，不取远程列表，也不消费外部导航请求。
+                if (TavernInstances.IsTauri)
+                {
+                    if (TauriTavernInstaller.Installed?.Release is { } release) _nativeReleases.Add(release);
+                    TauriEngine.IsChecked = true;
+                }
+                BuiltinTab.IsChecked = true;
+                ApplyLocalizedChrome();
+                ApplyTab();
+                SyncFromCatalog();
+                ReleaseCacheText.Text = L.Get("Setup.Tour.Offline.Label");
+                SourceRouteRow.Visibility = Visibility.Collapsed;
+                if (_native && _installedNative == null && !_development) NativeSourceRow.Visibility = Visibility.Collapsed;
+                return;
+            }
+
             // 先减后加：避免同一页面重复 Loaded 时累积多份订阅
             TavernInstances.Changed -= Catalog_Changed;
             TavernInstances.Changed += Catalog_Changed;
@@ -137,7 +161,16 @@ namespace AstraBrew_Launcher.Views
             LanguageSwitch.LanguageChanged += OnLanguageChanged;
 
 
+            TavernRuntime.Changed -= BuiltinRuntime_Changed;
+            TavernRuntime.Changed += BuiltinRuntime_Changed;
+            if (!_engineChosen || FocusCurrent)
+            {
+                _engineChosen = true;
+                if (TavernInstances.IsTauri) TauriEngine.IsChecked = true;
+                else SillyEngine.IsChecked = true;
+            }
             ApplyLocalizedChrome();
+            // 从启动提示进入时，两种内置内核都定位到同一页签。
             if (FocusCurrent)
             {
                 FocusCurrent = false;
@@ -147,9 +180,6 @@ namespace AstraBrew_Launcher.Views
             ApplyTab();
             SyncFromCatalog();
             RefreshScanEntry();
-
-            // 有缓存就直接画出来，没有才去请求；失败只影响下拉框，不影响其它内容
-            _ = LoadReleasesAsync(force: false);
             _ = LoadRuntimeLabelAsync();
 
             // 从全局消息里的「查看详情」点过来时，页面刚导航完还没挂进视觉树，
@@ -163,6 +193,9 @@ namespace AstraBrew_Launcher.Views
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
+            TavernRuntime.Changed -= BuiltinRuntime_Changed;
+            _nativeRequest?.Cancel();
+            BuiltinPanel.Visibility = Visibility.Collapsed;
             TavernInstances.Changed -= Catalog_Changed;
             InstanceScan.Changed -= Scan_Changed;
             LanguageSwitch.LanguageChanged -= OnLanguageChanged;
@@ -192,6 +225,8 @@ namespace AstraBrew_Launcher.Views
                 StagingNote.Message = L.Get("Version.Builtin.Note.Staging.Body");
             }
 
+            ApplyEngineChrome();
+            if (_native) return;
             if (RefreshReleasesText is not null)
             {
                 RefreshReleasesText.Text = L.Get(_releasesStage switch
@@ -251,7 +286,8 @@ namespace AstraBrew_Launcher.Views
             if (!string.Equals(_lastBuiltinVersion, builtinVersion, StringComparison.Ordinal))
             {
                 _lastBuiltinVersion = builtinVersion;
-                SyncChannelChips();
+                _stStaging = builtinVersion == TavernInstances.StagingTag;
+                if (!_native) SyncChannelChips();
             }
 
             RefreshLocalRows();
@@ -266,21 +302,22 @@ namespace AstraBrew_Launcher.Views
         /// </summary>
         private void SyncChannelChips()
         {
-            if (StableChip is null || StagingChip is null)
+            if (StableChip is null || StagingChip is null || DevelopmentChip is null)
             {
                 return;
             }
 
-            bool staging = TavernInstances.Builtin.Version == TavernInstances.StagingTag;
+            bool staging = _native ? _canary : _stStaging;
 
             _syncingChannel = true;
             StagingChip.IsChecked = staging;
-            StableChip.IsChecked = !staging;
+            DevelopmentChip.IsChecked = _native && _development;
+            StableChip.IsChecked = !staging && !(_native && _development);
             _syncingChannel = false;
 
             if (StagingNote is not null)
             {
-                StagingNote.IsOpen = staging;
+                StagingNote.IsOpen = !_native && staging;
             }
         }
 
@@ -288,21 +325,26 @@ namespace AstraBrew_Launcher.Views
 
         private void TabStrip_Checked(object sender, RoutedEventArgs e)
         {
-            // 初始化期间 Checked 早于另一个 Tab 构造完成，这里直接忽略。
-            if (LocalPanel is null || BuiltinPanel is null)
-            {
-                return;
-            }
-
+            // 初始化时 Checked 可能早于卡片构造；Loaded 会统一同步一次。
+            if (!IsLoaded || BuiltinPanel is null) return;
             ApplyTab();
+            if (LocalTab.IsChecked == true) _ = LoadRuntimeLabelAsync();
         }
 
         private void ApplyTab()
         {
-            bool local = LocalTab.IsChecked == true;
+            bool showBuiltin = BuiltinTab.IsChecked == true;
+            LocalPanel.Visibility = showBuiltin ? Visibility.Collapsed : Visibility.Visible;
+            if (!showBuiltin)
+            {
+                _nativeRequest?.Cancel();
+                BuiltinPanel.Visibility = Visibility.Collapsed;
+                return;
+            }
+            if (BuiltinPanel.Visibility == Visibility.Visible) return;
 
-            LocalPanel.Visibility = local ? Visibility.Visible : Visibility.Collapsed;
-            BuiltinPanel.Visibility = local ? Visibility.Collapsed : Visibility.Visible;
+            BuiltinPanel.Visibility = Visibility.Visible;
+            LoadSelectedEngine();
         }
 
         /// <summary>页头状态胶囊与内置卡状态：读同一份 <see cref="TavernInstances.Current"/>。</summary>
@@ -316,14 +358,14 @@ namespace AstraBrew_Launcher.Views
             var current = TavernInstances.Current;
 
             HeaderCurrentText.Text = current.IsBuiltin
-                ? L.F("Version.Header.Current.Builtin", current.KernelLabel)
+                ? L.F("Version.Header.Current.Builtin", current.IsTauri ? "TauriTavern" : "SillyTavern", current.KernelLabel)
                 : L.F("Version.Header.Current.Local", current.KernelLabel);
 
             UpdateBuiltinActiveState();
         }
 
         /// <summary>
-        /// 内置卡头部的状态：使用中 / 已安装 / 待装依赖 / 未安装，并决定「使用内置实例」按钮是否出现。
+        /// 内置卡头部的状态：使用中 / 已安装 / 待装依赖 / 未安装，并决定「设为当前」按钮是否出现。
         ///
         /// 四种状态互斥：没装的时候既不能「使用」，也不该显示「已安装」——
         /// 那会让用户以为点一下就能启动。缺依赖同理：代码在，但起不来。
@@ -335,36 +377,34 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
-            bool installed = TavernInstances.BuiltinInstalled;
-            bool runnable = TavernInstances.BuiltinRunnable;
-
-            // 没装（或缺依赖）就没有「正在使用」可言：此时 Current 虽然还指着内置实例，
-            // 但磁盘上那份代码跑不起来，显示「使用中」会误导
-            bool builtinActive = TavernInstances.IsBuiltinActive && runnable;
+            var instance = SelectedBuiltin;
+            bool installed = instance.IsInstalled;
+            bool runnable = installed && instance.DepsReady;
+            BuiltinTabCount.Text = $"{(TavernInstances.BuiltinInstalled ? 1 : 0) + (TavernInstances.Tauri.IsInstalled ? 1 : 0)}/2";
+            bool builtinActive = instance == TavernInstances.Current && runnable;
+            OpenDirBtn.IsEnabled = installed;
+            UseBuiltinBtn.IsEnabled = !_switching && !((TavernInstances.IsTauri || _native) &&
+                (TavernRuntime.State.IsBusy || TavernRuntime.IsRunning));
 
             BuiltinActivePill.Visibility = builtinActive ? Visibility.Visible : Visibility.Collapsed;
-            BuiltinDepsPill.Visibility = installed && !TavernInstances.BuiltinDepsReady
+            BuiltinDepsPill.Visibility = installed && !instance.DepsReady
                 ? Visibility.Visible
                 : Visibility.Collapsed;
             BuiltinIdlePill.Visibility = runnable && !builtinActive ? Visibility.Visible : Visibility.Collapsed;
             BuiltinMissingPill.Visibility = installed ? Visibility.Collapsed : Visibility.Visible;
 
-            // 缺依赖时不给「使用内置实例」：切过去也启动不了，先让它把依赖装上
+            // 缺依赖时不给「设为当前」：切过去也启动不了，先让它把依赖装上
             UseBuiltinBtn.Visibility = runnable && !builtinActive ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void UseBuiltin_Click(object sender, RoutedEventArgs e)
         {
-            if (TavernInstances.IsBuiltinActive)
-            {
-                return;
-            }
-
-            TavernInstances.Use(TavernInstances.Builtin);
-
-            Notify(
-                L.Get("Version.Local.Notify.Switched.Title"),
-                L.F("Version.Local.Notify.Switched.Builtin", TavernInstances.Builtin.KernelLabel),
+            var target = SelectedBuiltin;
+            if (TavernInstances.Current == target) return;
+            TavernInstances.Use(target);
+            if (TavernInstances.Current != target) return;
+            Notify(L.Get("Version.Local.Notify.Switched.Title"),
+                _native ? target.DisplayLabel : L.F("Version.Local.Notify.Switched.Builtin", target.KernelLabel),
                 NotifySeverity.Success);
         }
 
@@ -419,6 +459,7 @@ namespace AstraBrew_Launcher.Views
 
             // 只改共享状态；列表与页头由 Catalog_Changed 统一刷新
             TavernInstances.Use(target);
+            if (TavernInstances.Current != target) return;
 
             Notify(
                 L.Get("Version.Local.Notify.Switched.Title"),
@@ -754,11 +795,17 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
+            if (_native)
+            {
+                PopulateNativePicker();
+                return;
+            }
+
             string builtinVersion = TavernInstances.Builtin.Version;
             bool installed = TavernInstances.BuiltinInstalled;
 
             // 换语言会走一遍重建：先记住用户手上选的是哪一版，重建后还能选回去
-            string? keepTag = (VersionPicker.SelectedItem as ComboBoxItem)?.Tag as string;
+            string? keepTag = _stTag;
 
             _syncingPicker = true;
             VersionPicker.Items.Clear();
@@ -804,7 +851,7 @@ namespace AstraBrew_Launcher.Views
                     // 没缓存又没网时的兜底：不假装有版本可选，也不留一个空下拉框
                     VersionPicker.Items.Add(new ComboBoxItem
                     {
-                        Content = L.Get("Version.Builtin.Picker.Empty"),
+                        Content = TourPreview ? installed ? builtinVersion : L.Get("Setup.Tour.Preview.Label") : L.Get("Version.Builtin.Picker.Empty"),
                         Tag = null,
                         IsEnabled = false,
                     });
@@ -852,7 +899,17 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
-            StagingNote.IsOpen = IsStaging;
+            if (_native)
+            {
+                _canary = ReferenceEquals(sender, StagingChip);
+                _development = ReferenceEquals(sender, DevelopmentChip);
+                _nativeRequest?.Cancel();
+                _nativeError = null;
+                if (_development) _devHead = _devRoute = null;
+                else if (_nativeReleases.Count == 0) _ = LoadNativeReleasesAsync(false);
+            }
+            else _stStaging = IsStaging;
+            StagingNote.IsOpen = !_native && IsStaging;
 
             // 开发版只有一个目标（staging 分支），选稳定版才需要列版本。
             ReloadVersions();
@@ -865,6 +922,13 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
+            if (_native)
+            {
+                if (NativeTarget is { Canary: false } selected) _nativeTag = selected.Tag;
+                UpdateNativeAction();
+                return;
+            }
+            if (!IsStaging) _stTag = (VersionPicker.SelectedItem as ComboBoxItem)?.Tag as string;
             UpdateSwitchButton();
             _ = RefreshSourceRouteAsync();
         }
@@ -880,6 +944,8 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
+            SillyEngine.IsEnabled = TauriEngine.IsEnabled = !_switching;
+            if (_native) { UpdateNativeAction(); return; }
             string target = (VersionPicker.SelectedItem as ComboBoxItem)?.Tag as string ?? string.Empty;
             bool installed = TavernInstances.BuiltinInstalled;
             bool depsReady = TavernInstances.BuiltinDepsReady;
@@ -929,7 +995,7 @@ namespace AstraBrew_Launcher.Views
         /// </summary>
         private async Task RefreshSourceRouteAsync()
         {
-            if (SourceRouteRow is null || _switching)
+            if (TourPreview || _native || SourceRouteRow is null || _switching)
             {
                 return;
             }
@@ -1024,6 +1090,7 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
+            if (_native) { ApplyNativeCurrent(); return; }
             var builtin = TavernInstances.Builtin;
             string version = builtin.Version;
 
@@ -1076,6 +1143,13 @@ namespace AstraBrew_Launcher.Views
         {
             if (_switching)
             {
+                return;
+            }
+
+            if (_native)
+            {
+                if (_development) await InstallNativeAsync(null, development: true);
+                else if (NativeTarget is { HasDigest: true } release) await InstallNativeAsync(release);
                 return;
             }
 
@@ -1329,6 +1403,7 @@ namespace AstraBrew_Launcher.Views
         private void FinishInstall(TavernInstallResult result, bool installed, bool depsOnly)
         {
             _switching = false;
+            SillyEngine.IsEnabled = TauriEngine.IsEnabled = true;
             SwitchBar.IsIndeterminate = false;
 
             if (!result.Success)
@@ -1508,7 +1583,7 @@ namespace AstraBrew_Launcher.Views
         /// </summary>
         private async Task LoadReleasesAsync(bool force)
         {
-            if (_loadingReleases || RefreshReleasesBtn is null)
+            if (TourPreview || _loadingReleases || RefreshReleasesBtn is null)
             {
                 return;
             }
@@ -1551,7 +1626,7 @@ namespace AstraBrew_Launcher.Views
             }
             catch (Exception)
             {
-                ReleaseCacheText.Text = L.Get("Version.Builtin.Cache.Failed");
+                if (!_native) ReleaseCacheText.Text = L.Get("Version.Builtin.Cache.Failed");
                 Notify(
                     L.Get("Version.Releases.Unavailable"),
                     L.Get("Version.Releases.ReadFailed"),
@@ -1560,15 +1635,19 @@ namespace AstraBrew_Launcher.Views
             finally
             {
                 _loadingReleases = false;
-                RefreshReleasesBtn.IsEnabled = true;
                 _releasesStage = ReleasesStage.Idle;
-                RefreshReleasesText.Text = L.Get("Version.Builtin.Action.RefreshLabel");
+                if (!_native)
+                {
+                    RefreshReleasesBtn.IsEnabled = true;
+                    RefreshReleasesText.Text = L.Get("Version.Builtin.Action.RefreshLabel");
+                }
             }
         }
 
         private void ShowReleaseCache(ReleaseResult result)
         {
             _releaseCache = result;
+            if (_native) return;
 
             if (result.Releases.Count == 0 || result.FetchedAt == DateTimeOffset.MinValue)
             {
@@ -1583,8 +1662,11 @@ namespace AstraBrew_Launcher.Views
             ReleaseCacheText.Text = L.F("Version.Builtin.Cache.Summary", when, result.Source, result.StableCount);
         }
 
-        private async void RefreshReleases_Click(object sender, RoutedEventArgs e) =>
-            await LoadReleasesAsync(force: true);
+        private async void RefreshReleases_Click(object sender, RoutedEventArgs e)
+        {
+            if (_native) await LoadNativeReleasesAsync(force: true);
+            else await LoadReleasesAsync(force: true);
+        }
 
         /// <summary>
         /// 发布说明的排版交给 <see cref="ReleaseNotes"/>：关于页显示的启动器更新日志用的是同一份实现，
@@ -1595,8 +1677,13 @@ namespace AstraBrew_Launcher.Views
 
         // ==================== 内置实例：其它操作 ====================
 
-        private void CheckUpdate_Click(object sender, RoutedEventArgs e)
+        private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
         {
+            if (_native)
+            {
+                await LoadNativeReleasesAsync(force: true, check: true);
+                return;
+            }
             if (TavernInstances.Releases.Count == 0)
             {
                 Notify(
@@ -1653,25 +1740,32 @@ namespace AstraBrew_Launcher.Views
         }
 
         private void OpenBuiltinDir_Click(object sender, RoutedEventArgs e)
-            => Notify(
-                L.Get("Version.Dir.Title"),
-                TavernInstances.Builtin.Path,
-                NotifySeverity.Informational);
+        {
+            try { ShellFile.OpenFolder(SelectedBuiltin.Path); }
+            catch (Exception ex) { AppNotify.Error(L.Get("Version.Dir.Title"), ex.Message); }
+        }
 
         private void CopyBuiltinPath_Click(object sender, RoutedEventArgs e)
         {
             var package = new DataPackage();
-            package.SetText(TavernInstances.Builtin.Path);
+            package.SetText(SelectedBuiltin.Path);
             Clipboard.SetContent(package);
 
             Notify(
                 L.Get("Version.CopyOk.Title"),
-                TavernInstances.Builtin.Path,
+                SelectedBuiltin.Path,
                 NotifySeverity.Success);
         }
 
         private async void ViewChangelog_Click(object sender, RoutedEventArgs e)
         {
+            if (_native)
+            {
+                if (NativeTarget is { } native)
+                    await ShowNotesAsync(L.F("Versions.TT.Card.Notes", native.Label), native.Notes);
+                else Notify(L.Get("Version.Changelog.None.Title"), L.Get("Version.Changelog.None.Body"), NotifySeverity.Informational);
+                return;
+            }
             string target = (VersionPicker.SelectedItem as ComboBoxItem)?.Tag as string
                 ?? TavernInstances.LatestStable;
 
@@ -1694,13 +1788,18 @@ namespace AstraBrew_Launcher.Views
                 return;
             }
 
+            await ShowNotesAsync(L.F("Version.Changelog.Title", release.Version), release.Notes);
+        }
+
+        private async Task ShowNotesAsync(string title, string? notes)
+        {
             var body = new ScrollViewer
             {
                 MaxHeight = 420,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 Content = new TextBlock
                 {
-                    Text = FormatNotes(release.Notes),
+                    Text = FormatNotes(notes),
                     TextWrapping = TextWrapping.Wrap,
                     IsTextSelectionEnabled = true,
                     FontSize = 13,
@@ -1711,7 +1810,7 @@ namespace AstraBrew_Launcher.Views
             var dialog = new ContentDialog
             {
                 XamlRoot = XamlRoot,
-                Title = L.F("Version.Changelog.Title", release.Version),
+                Title = title,
                 Content = body,
                 CloseButtonText = L.Get("Common.Action.Close.Content"),
             };
@@ -1725,6 +1824,8 @@ namespace AstraBrew_Launcher.Views
 
         private void Refresh_Click(object sender, RoutedEventArgs e)
         {
+            TavernInstances.ReloadBuiltin();
+            TavernInstances.ReloadTauri();
             // 磁盘才是真相：目录被删、在目录里 git pull 过，都要在这里对齐
             TavernInstances.DropMissingLocals();
             foreach (TavernInstance instance in TavernInstances.Locals.ToArray())
@@ -1741,7 +1842,7 @@ namespace AstraBrew_Launcher.Views
                 L.F(
                     "Version.Refresh.Done.Body",
                     TavernInstances.Locals.Count,
-                    L.Get(current.IsBuiltin ? "Version.Scope.Builtin" : "Version.Scope.Local"),
+                    current.IsTauri ? current.KindLabel : L.Get(current.IsBuiltin ? "Version.Scope.Builtin" : "Version.Scope.Local"),
                     current.KernelLabel),
                 NotifySeverity.Informational);
         }

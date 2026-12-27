@@ -27,7 +27,7 @@ internal sealed class UpdateRunner(UpdaterArgs args)
 
     public async Task RunAsync(IProgressSink ui, CancellationToken token)
     {
-        Text text = Text.For(args.Chinese);
+        Text text = Text.For(args);
 
         using Handshake? handshake = Handshake.TryAcquire();
         if (handshake is null)
@@ -41,26 +41,33 @@ internal sealed class UpdateRunner(UpdaterArgs args)
         try
         {
             ui.Stage(text.WaitingExit, 5);
-            await FileSwap.WaitForExitAsync(args.Pid, args.Exe, ExitTimeout, token);
-
-            ui.Stage(text.Preparing, 10);
-            Prepare(text);
-
-            if (args.Mode == UpdateMode.Portable)
+            if (args.Mode == UpdateMode.Migrate)
             {
-                ui.Stage(text.Swap, 72, creeping: true, cap: 72);
-
-                // 交换会卡住界面线程一小会儿（改名 + 重试），放到线程池
-                await Task.Run(
-                    () => FileSwap.Swap(args.Target, args.Staging, Path.GetFileName(args.Exe), text),
-                    token);
+                await MigrationMode.RunAsync(args, text, handshake.Token, ui, ExitTimeout, token);
             }
             else
             {
-                // 安装版：先卸载旧版本、再按原目录与作用域装新的（用户数据一律保留）。
-                // setup.exe 会在同一次提权里把两步做完，这里只需要一段进度。
-                ui.Stage(text.Reinstall, 55, creeping: true, cap: 88);
-                await InstallerMode.RunAsync(args, text, token);
+                await FileSwap.WaitForExitAsync(args.Pid, args.Exe, ExitTimeout, token);
+
+                ui.Stage(text.Preparing, 10);
+                Prepare(text);
+
+                if (args.Mode == UpdateMode.Portable)
+                {
+                    ui.Stage(text.Swap, 72, creeping: true, cap: 72);
+
+                    // 交换会卡住界面线程一小会儿（改名 + 重试），放到线程池
+                    await Task.Run(
+                        () => FileSwap.Swap(args.Target, args.Staging, Path.GetFileName(args.Exe), text),
+                        token);
+                }
+                else
+                {
+                    // 安装版：先卸载旧版本、再按原目录与作用域装新的（用户数据一律保留）。
+                    // setup.exe 会在同一次提权里把两步做完，这里只需要一段进度。
+                    ui.Stage(text.Reinstall, 55, creeping: true, cap: 88);
+                    await InstallerMode.RunAsync(args, text, token);
+                }
             }
 
             ui.Stage(text.Launch, 90, creeping: true, cap: 92);
@@ -79,7 +86,7 @@ internal sealed class UpdateRunner(UpdaterArgs args)
             }
 
             // 新版窗口都出来了，旧目录才算真的用不上了
-            FileSwap.CleanupOld();
+            if (args.Mode == UpdateMode.Portable) FileSwap.CleanupOld();
 
             ui.Complete(text.Done);
 
@@ -158,7 +165,7 @@ internal sealed class UpdateRunner(UpdaterArgs args)
             Process process = Process.Start(startInfo)
                 ?? throw new UpdateException(text.ErrLaunch, "Process.Start returned null");
 
-            Log.Info($"launched new version: pid={process.Id}");
+            Log.Info($"launched launcher: pid={process.Id}");
             return new ProcessHandle(process);
         }
         catch (Exception ex) when (ex is not UpdateException)

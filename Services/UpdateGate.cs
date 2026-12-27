@@ -70,10 +70,10 @@ internal static class UpdateGate
             return new GateResult(GateState.Blocked);
         }
 
-        // 更新器拉起的：token 对应的事件必须还在，否则说明更新器已经退出，正常启动
+        // 更新器拉起的：token 对应的事件必须还在，否则不能让伪造或过期的 token 绕过迁移锁
         return ReadyEventExists(token)
             ? new GateResult(GateState.Authorized, token)
-            : new GateResult(GateState.Normal);
+            : new GateResult(GateState.Blocked);
     }
 
     /// <summary>更新器是否正在工作。</summary>
@@ -105,7 +105,9 @@ internal static class UpdateGate
         {
             MessageBoxW(
                 IntPtr.Zero,
-                "启动器正在更新，请稍候。\n\n更新完成后会自动打开新版本，不需要重复启动。",
+                System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh"
+                    ? "启动器正在更新或迁移数据，请稍候。完成后会自动打开启动器。"
+                    : "An update or data move is in progress. The launcher will reopen automatically.",
                 "AstraBrew Launcher",
                 MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST);
         }

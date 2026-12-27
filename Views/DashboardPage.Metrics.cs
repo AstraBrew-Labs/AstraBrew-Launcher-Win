@@ -86,10 +86,10 @@ namespace AstraBrew_Launcher.Views
                 TavernMetricsService.FormatSize(metrics.InstallBytes),
                 TavernMetricsService.FormatSize(metrics.DataBytes));
 
-            RequestsValue.Text = metrics.AccessLogEnabled ? metrics.TodayConnections.ToString() : "—";
+            RequestsValue.Text = TavernInstances.IsTauri ? TavernRuntime.State.Pid?.ToString() ?? "—" : metrics.AccessLogEnabled ? metrics.TodayConnections.ToString() : "—";
             ToolTipService.SetToolTip(
                 RequestsValue,
-                metrics.AccessLogEnabled
+                TavernInstances.IsTauri ? null : metrics.AccessLogEnabled
                     ? L.Get("Dashboard.Metric.Requests.Tip")
                     : L.Get("Dashboard.Metric.Requests.TipOff"));
 

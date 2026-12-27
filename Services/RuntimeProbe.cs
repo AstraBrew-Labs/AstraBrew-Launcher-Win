@@ -310,7 +310,7 @@ namespace AstraBrew_Launcher.Services
         // ==================== WebView2 ====================
 
         /// <summary>WebView2 运行时版本：读 EdgeUpdate 登记项，不依赖 Edge 的安装目录在哪。</summary>
-        private static string? DetectWebView2()
+        internal static string? DetectWebView2()
         {
             (RegistryHive Hive, RegistryView View)[] probes =
             {
@@ -327,7 +327,7 @@ namespace AstraBrew_Launcher.Services
                     using RegistryKey? key = baseKey.OpenSubKey(
                         $@"SOFTWARE\Microsoft\EdgeUpdate\Clients\{WebView2ClientId}");
 
-                    if (key?.GetValue("pv") is string pv && pv.Length > 0 && pv != "0.0.0.0")
+                    if (key?.GetValue("pv") is string pv && Version.TryParse(pv, out var version) && version.Major > 0)
                     {
                         return pv;
                     }

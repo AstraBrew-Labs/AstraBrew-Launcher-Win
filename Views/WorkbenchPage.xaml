@@ -820,6 +820,7 @@
                             </Grid.RowDefinitions>
 
                             <Border
+                                x:Name="DescriptionEditor"
                                 Height="252"
                                 Padding="0"
                                 Style="{StaticResource SubPanelStyle}">

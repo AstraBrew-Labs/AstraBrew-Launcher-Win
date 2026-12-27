@@ -6,147 +6,209 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:controls="using:AstraBrew_Launcher.Views.Controls"
+    xmlns:views="using:AstraBrew_Launcher.Views"
     xmlns:onboarding="using:AstraBrew_Launcher.Views.Onboarding"
     mc:Ignorable="d">
 
-    <!--  遮罩：盖住内容区（含导航栏），标题栏保持可用  -->
-    <Grid x:Name="Root" Background="{ThemeResource OnboardingScrimBrush}">
-        <Border
-            Width="840"
-            Height="500"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center"
-            Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
-            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-            BorderThickness="1"
-            CornerRadius="8">
+    <UserControl.Resources>
+        <Style x:Key="EngineCardStyle" TargetType="Button" BasedOn="{StaticResource StandardActionButtonStyle}">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="16" />
+        </Style>
+    </UserControl.Resources>
+
+    <!-- 引导占用内容区，窗口和标题栏仍由主窗口管理。 -->
+    <Grid x:Name="Root" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" TabFocusNavigation="Cycle">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="Wide" />
+                <VisualState x:Name="Compact">
+                    <VisualState.Setters>
+                        <Setter Target="RailColumn.Width" Value="0" />
+                        <Setter Target="Rail.Visibility" Value="Collapsed" />
+                        <Setter Target="StepBody.Padding" Value="14" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+            <VisualStateGroup>
+                <VisualState x:Name="SideBySide" />
+                <VisualState x:Name="Stacked">
+                    <VisualState.Setters>
+                        <Setter Target="SecondColumn.Width" Value="0" />
+                        <Setter Target="TauriChoice.(Grid.Row)" Value="1" />
+                        <Setter Target="TauriChoice.(Grid.Column)" Value="0" />
+                        <Setter Target="Choices.ColumnSpacing" Value="0" />
+                        <Setter Target="Choices.RowSpacing" Value="12" />
+                        <Setter Target="SillyIllustration.Visibility" Value="Collapsed" />
+                        <Setter Target="TauriIllustration.Visibility" Value="Collapsed" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+            <VisualStateGroup>
+                <VisualState x:Name="Tall" />
+                <VisualState x:Name="Short">
+                    <VisualState.Setters>
+                        <Setter Target="WelcomeBody.Spacing" Value="8" />
+                        <Setter Target="WelcomeBody.Padding" Value="18,12" />
+                        <Setter Target="WelcomeLogo.Height" Value="32" />
+                        <Setter Target="Choices.Margin" Value="0,6,0,2" />
+                        <Setter Target="SillyArt.Height" Value="96" />
+                        <Setter Target="TauriArt.Height" Value="96" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+        <ScrollViewer x:Name="Welcome" MaxWidth="860" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="WelcomeBody" Padding="24,26" VerticalAlignment="Center" Spacing="12">
+                <Image x:Name="WelcomeLogo" Height="44" HorizontalAlignment="Center" Source="{ThemeResource BrandIconSource}" Stretch="Uniform" />
+                <TextBlock controls:Loc.Text="Setup.Welcome.Title" TextAlignment="Center" TextWrapping="Wrap"
+                           Style="{StaticResource PageTitleTextStyle}" />
+                <TextBlock controls:Loc.Text="Setup.Welcome.Hint" TextAlignment="Center" MaxWidth="660"
+                           Style="{StaticResource PageSubtitleTextStyle}" />
+                <Grid x:Name="Choices" ColumnSpacing="20" Margin="0,16,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition x:Name="SecondColumn" Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <Button x:Name="SillyChoice" Grid.Column="0" Style="{StaticResource EngineCardStyle}"
+                            Click="Engine_Click" controls:Loc.Name="Setup.Welcome.ST.Name">
+                        <Grid>
+                            <Grid.Resources><SolidColorBrush x:Key="Ink" Color="#429FDC" /></Grid.Resources>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Border x:Name="SillyIllustration" Background="#19429FDC" CornerRadius="15,15,0,0">
+                                <Viewbox x:Name="SillyArt" Height="132" Stretch="Uniform">
+                                    <Canvas Width="220" Height="132">
+                                        <Ellipse Canvas.Left="62" Canvas.Top="10" Width="112" Height="112" Fill="#19429FDC" />
+                                        <Path Data="M31,67 H45 M38,60 V74 M176,31 H186 M181,26 V36 M39,93 H45 M42,90 V96" Stroke="{StaticResource Ink}" StrokeThickness="2" />
+                                        <Rectangle Canvas.Left="55" Canvas.Top="30" Width="110" Height="72" RadiusX="7" RadiusY="7" Fill="{ThemeResource SolidBackgroundFillColorBaseBrush}" Stroke="{StaticResource Ink}" StrokeThickness="2" />
+                                        <Path Data="M55,48 H165 M64,39 H66 M72,39 H74 M80,39 H82" Stroke="{StaticResource Ink}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                        <Ellipse Canvas.Left="70" Canvas.Top="60" Width="28" Height="28" Stroke="{StaticResource Ink}" StrokeThickness="2" />
+                                        <Path Data="M71,74 H97 M84,60 Q71,74 84,88 Q97,74 84,60 M108,66 H148 M108,74 H139 M108,82 H127" Stroke="{StaticResource Ink}" StrokeThickness="2" />
+                                        <Path Data="M143,78 L153,108 158,95 172,90 Z" Fill="{StaticResource Ink}" Stroke="{ThemeResource SolidBackgroundFillColorBaseBrush}" StrokeThickness="2" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Border>
+                            <StackPanel Grid.Row="1" Padding="24,20,24,16" Spacing="8">
+                                <Grid>
+                                    <TextBlock Text="SillyTavern" FontSize="22" FontWeight="SemiBold" />
+                                    <FontIcon Glyph="&#xE72A;" HorizontalAlignment="Right" FontSize="17" Foreground="{StaticResource Ink}" />
+                                </Grid>
+                                <TextBlock controls:Loc.Text="Setup.Welcome.ST.Description" TextWrapping="Wrap" FontSize="14" LineHeight="22"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <Border Grid.Row="2" Margin="24,0" Padding="0,14,0,18" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                                <TextBlock controls:Loc.Text="Setup.Welcome.ST.Tools" FontSize="13" TextWrapping="Wrap" />
+                            </Border>
+                        </Grid>
+                    </Button>
+                    <Button x:Name="TauriChoice" Grid.Column="1" Style="{StaticResource EngineCardStyle}"
+                            Click="Engine_Click" controls:Loc.Name="Setup.Welcome.TT.Name">
+                        <Grid>
+                            <Grid.Resources><SolidColorBrush x:Key="Ink" Color="#3DB18E" /></Grid.Resources>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Border x:Name="TauriIllustration" Background="#193DB18E" CornerRadius="15,15,0,0">
+                                <Viewbox x:Name="TauriArt" Height="132" Stretch="Uniform">
+                                    <Canvas Width="220" Height="132">
+                                        <Ellipse Canvas.Left="62" Canvas.Top="10" Width="112" Height="112" Fill="#193DB18E" />
+                                        <Path Data="M31,67 H45 M38,60 V74 M176,31 H186 M181,26 V36 M39,93 H45 M42,90 V96" Stroke="{StaticResource Ink}" StrokeThickness="2" />
+                                        <Rectangle Canvas.Left="54" Canvas.Top="30" Width="112" Height="68" RadiusX="7" RadiusY="7" Fill="{ThemeResource SolidBackgroundFillColorBaseBrush}" Stroke="{StaticResource Ink}" StrokeThickness="2" />
+                                        <Path Data="M54,85 H166 M110,98 V108 M93,108 H127" Stroke="{StaticResource Ink}" StrokeThickness="2" />
+                                        <Path Data="M110,39 Q112,54 128,57 Q112,60 110,76 Q108,60 92,57 Q108,54 110,39 Z" Fill="{StaticResource Ink}" />
+                                        <Path Data="M148,60 H176 Q182,60 182,66 V78 Q182,84 176,84 H158 L148,92 V84 Q142,84 142,78 V66 Q142,60 148,60 Z" Fill="{StaticResource Ink}" />
+                                        <Path Data="M151,72 H153 M161,72 H163 M171,72 H173" Stroke="White" StrokeThickness="3" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Border>
+                            <StackPanel Grid.Row="1" Padding="24,20,24,16" Spacing="8">
+                                <Grid>
+                                    <TextBlock Text="TauriTavern" FontSize="22" FontWeight="SemiBold" />
+                                    <FontIcon Glyph="&#xE72A;" HorizontalAlignment="Right" FontSize="17" Foreground="{StaticResource Ink}" />
+                                </Grid>
+                                <TextBlock controls:Loc.Text="Setup.Welcome.TT.Description" TextWrapping="Wrap" FontSize="14" LineHeight="22"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <Border Grid.Row="2" Margin="24,0" Padding="0,14,0,18" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                                <TextBlock controls:Loc.Text="Setup.Welcome.TT.Tools" FontSize="13" TextWrapping="Wrap" />
+                            </Border>
+                        </Grid>
+                    </Button>
+                </Grid>
+                <Button Click="Skip_Click" HorizontalAlignment="Center" Style="{StaticResource GhostButtonStyle}"
+                        controls:Loc.Content="Setup.Welcome.Later" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border x:Name="Journey" MaxWidth="1030" MaxHeight="640" Margin="16" Visibility="Collapsed"
+                Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1" CornerRadius="16">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="208" />
+                    <ColumnDefinition x:Name="RailColumn" Width="230" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-
-                <!--  ==================== 左轨：时间轴 ====================  -->
-                <Border
-                    Grid.Column="0"
-                    Background="{ThemeResource LayerFillColorDefaultBrush}"
-                    CornerRadius="8,0,0,8">
-                    <Grid Padding="20,24,16,18">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-
-                        <StackPanel Orientation="Horizontal" Spacing="10">
-                            <Image
-                                Height="24"
-                                VerticalAlignment="Center"
-                                controls:Loc.Name="Shell.AppName.Short"
-                                Source="{ThemeResource BrandIconSource}"
-                                Stretch="Uniform" />
-                            <StackPanel VerticalAlignment="Center" Spacing="0">
-                                <TextBlock
-                                    FontSize="13"
-                                    FontWeight="SemiBold"
-                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                                    Text="AstraBrew" />
-                                <TextBlock
-                                    FontSize="11"
-                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                    controls:Loc.Text="Setup.Page.Badge" />
+                <Border x:Name="Rail" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="16,0,0,16">
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Padding="24,26,14,18" Spacing="28">
+                            <StackPanel Spacing="10">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Image Height="26" Source="{ThemeResource BrandIconSource}" Stretch="Uniform" />
+                                    <TextBlock x:Name="EngineName" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <Button x:Name="ChangeEngine" controls:Loc.Name="Setup.Action.ChangeEngine" Click="ChangeEngine_Click" Style="{StaticResource GhostButtonStyle}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon Glyph="&#xE8AB;" FontSize="13" />
+                                        <TextBlock controls:Loc.Text="Setup.Action.ChangeEngine" />
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
+                            <StackPanel>
+                                <onboarding:OnboardingRailItem x:Name="Rail1" Number="1" />
+                                <onboarding:OnboardingRailItem x:Name="Rail2" Number="2" />
+                                <onboarding:OnboardingRailItem x:Name="Rail3" Number="3" />
+                                <onboarding:OnboardingRailItem x:Name="Rail4" Number="4" />
+                                <onboarding:OnboardingRailItem x:Name="Rail5" Number="5" IsLast="True" />
+                            </StackPanel>
+                            <TextBlock controls:Loc.Text="Setup.Page.Hint" Style="{StaticResource FootnoteTextStyle}" TextWrapping="Wrap" />
                         </StackPanel>
-
-                        <StackPanel
-                            Grid.Row="1"
-                            Margin="0,28,0,0"
-                            Spacing="0">
-                            <onboarding:OnboardingRailItem
-                                x:Name="Rail1"
-                                Number="1"
-                                SubtitleKey="Setup.Rail.Step1.Subtitle"
-                                TitleKey="Setup.Rail.Step1.Title" />
-                            <!--  第 2 步是装工具、第 3 步才是测网络：与 OnboardingView.xaml.cs 的 _panels 顺序保持一致  -->
-                            <onboarding:OnboardingRailItem
-                                x:Name="Rail2"
-                                Number="2"
-                                SubtitleKey="Setup.Rail.Step3.Subtitle"
-                                TitleKey="Setup.Rail.Step3.Title" />
-                            <onboarding:OnboardingRailItem
-                                x:Name="Rail3"
-                                Number="3"
-                                SubtitleKey="Setup.Rail.Step2.Subtitle"
-                                TitleKey="Setup.Rail.Step2.Title" />
-                            <onboarding:OnboardingRailItem
-                                x:Name="Rail4"
-                                Number="4"
-                                SubtitleKey="Setup.Rail.Step4.Subtitle"
-                                TitleKey="Setup.Rail.Step4.Title" />
-                            <onboarding:OnboardingRailItem
-                                x:Name="Rail5"
-                                Number="5"
-                                IsLast="True"
-                                SubtitleKey="Setup.Rail.Step5.Subtitle"
-                                TitleKey="Setup.Rail.Step5.Title" />
-                        </StackPanel>
-
-                        <TextBlock
-                            Grid.Row="2"
-                            FontSize="11"
-                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                            LineHeight="16"
-                            MaxLines="2"
-                            controls:Loc.Text="Setup.Page.Hint"
-                            TextTrimming="CharacterEllipsis"
-                            TextWrapping="Wrap" />
-                    </Grid>
+                    </ScrollViewer>
                 </Border>
-
-                <!--  ==================== 右栏：内容 ====================  -->
-                <Grid
-                    Grid.Column="1"
-                    Padding="24,24,24,18">
+                <Grid x:Name="StepBody" Grid.Column="1" Padding="30,28,30,22">
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-
-                    <!--  标题区固定 89（眉标 16 + 标题 27 + 说明两行 40），切步时不抖  -->
-                    <StackPanel MinHeight="89" Spacing="0">
-                        <TextBlock
-                            x:Name="StepEyebrow"
-                            Style="{StaticResource OnboardingStepEyebrowTextStyle}" />
-                        <TextBlock
-                            x:Name="StepTitle"
-                            Margin="0,2,0,0"
-                            Style="{StaticResource OnboardingStepTitleTextStyle}" />
-                        <TextBlock
-                            x:Name="StepDescription"
-                            Margin="0,4,0,0"
-                            Style="{StaticResource OnboardingStepDescTextStyle}" />
-                    </StackPanel>
-
-                    <!--  右侧留出滚动条的宽度：条是浮在内容上的，
-                          不留白的话整宽的行（如测速结果的数值列）会被它压掉最后几个字  -->
-                    <ScrollViewer
-                        Grid.Row="1"
-                        Margin="0,16,0,0"
-                        Padding="0,0,14,0"
-                        HorizontalScrollBarVisibility="Disabled"
-                        VerticalScrollBarVisibility="Auto">
-                        <Grid>
-                            <onboarding:OnboardingStep1Migration x:Name="Step1" />
+                    <ScrollViewer x:Name="StepScroller" Margin="0,0,0,16" Padding="0,0,12,0"
+                                  HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="20">
+                            <StackPanel Spacing="6">
+                                <TextBlock x:Name="StepEyebrow" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                <TextBlock x:Name="StepTitle" AutomationProperties.HeadingLevel="Level1" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock x:Name="StepDescription" Style="{StaticResource PageSubtitleTextStyle}" />
+                            </StackPanel>
+                            <onboarding:OnboardingStep1Migration x:Name="Step1" Visibility="Collapsed" />
+                            <onboarding:TauriSetupStep x:Name="NativeNetwork" Visibility="Collapsed" />
+                            <onboarding:TauriSetupStep x:Name="NativeRuntime" Visibility="Collapsed" />
+                            <views:TauriPanel x:Name="NativeInstall" Visibility="Collapsed" />
+                            <onboarding:TauriSetupStep x:Name="NativeConfig" Visibility="Collapsed" />
                             <onboarding:OnboardingStep2Network x:Name="Step2" Visibility="Collapsed" />
                             <onboarding:OnboardingStep3Runtime x:Name="Step3" Visibility="Collapsed" />
                             <onboarding:OnboardingStep4Instance x:Name="Step4" Visibility="Collapsed" />
                             <onboarding:OnboardingStep5Config x:Name="Step5" Visibility="Collapsed" />
-                        </Grid>
+                        </StackPanel>
                     </ScrollViewer>
 
                     <!--  底部操作  -->
-                    <Grid Grid.Row="2">
+                    <Grid Grid.Row="1">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
@@ -179,9 +241,8 @@
                                 Spacing="8">
                                 <Button
                                     x:Name="BackButton"
-                                    Click="Back_Click"
                                     controls:Loc.Content="Setup.Action.Back"
-                                    Visibility="Collapsed" />
+                                    Click="Back_Click" />
                                 <Button
                                     x:Name="NextButton"
                                     Click="Next_Click"
@@ -198,7 +259,7 @@
                                             Height="14"
                                             VerticalAlignment="Center"
                                             IsActive="False"
-                                            Visibility="Collapsed" />
+                                            />
                                         <TextBlock x:Name="FooterText" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>

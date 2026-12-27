@@ -66,7 +66,11 @@ namespace AstraBrew_Launcher.Services
         string Name,
         string Detail,
         string Glyph,
-        double Weight);
+        double Weight)
+    {
+        internal TauriRelease? Release { get; init; }
+        internal bool Development { get; init; }
+    }
 
     /// <summary>一行任务的进度：百分比是这一行自己的，总进度由界面按 weight 合成。</summary>
     /// <summary>
@@ -326,7 +330,9 @@ namespace AstraBrew_Launcher.Services
                             value.Message,
                             RuntimeTaskState.Running)));
 
-                    InstallResult result = await InstallOneAsync(task.Key, adapter, token).ConfigureAwait(false);
+                    InstallResult result = task.Key is "WebView2" or "TauriTavern"
+                        ? await TauriTavernInstaller.RunAsync(task.Release, adapter, token, task.Development).ConfigureAwait(false)
+                        : await InstallOneAsync(task.Key, adapter, token).ConfigureAwait(false);
                     results.Add((task.Key, result));
 
                     progress?.Report(new RuntimeTaskUpdate(
@@ -354,7 +360,7 @@ namespace AstraBrew_Launcher.Services
                 }
 
                 bool ok = results.All(item => item.Result.Success);
-                return new RuntimeBatchResult(ok, false, results);
+                return new RuntimeBatchResult(ok, false, results, results.FirstOrDefault(x => !x.Result.Success).Result?.Message);
             }
             finally
             {
