@@ -215,7 +215,7 @@
     <value>Check connectivity to GitHub. Download channel lives under Downloads.</value>
   </data>
   <data name="Settings.Group.Network.Hint.Advanced" xml:space="preserve">
-    <value>Proxy for GitHub and npm. System proxy follows Windows.</value>
+    <value>Proxy for GitHub, npm and taverns. Restart the tavern to apply changes.</value>
   </data>
   <data name="Settings.Row.Theme.Title" xml:space="preserve">
     <value>Appearance theme</value>
@@ -488,13 +488,13 @@
     <value>Official repo. Turn on acceleration in China.</value>
   </data>
   <data name="Settings.Proxy.None" xml:space="preserve">
-    <value>Direct, no proxy. Switch to system or custom if GitHub fails.</value>
+    <value>Connect directly. On startup, TauriTavern clears the proxy set by the launcher.</value>
   </data>
   <data name="Settings.Proxy.Custom" xml:space="preserve">
-    <value>Uses the address below, for this launcher only.</value>
+    <value>On startup, TauriTavern saves this address and any credentials in its local settings.</value>
   </data>
   <data name="Settings.Proxy.System" xml:space="preserve">
-    <value>Follows the proxy in Windows Internet options.</value>
+    <value>Follow Windows proxy settings. TauriTavern requires a fixed proxy address.</value>
   </data>
   <data name="Settings.Row.GithubAccel.Description.Off" xml:space="preserve">
     <value>GitHub goes direct. Mirrors and npm are unaffected.</value>
@@ -2918,6 +2918,123 @@ Open Settings → Runtime, click the matching Install, then come back here and t
   </data>
   <data name="Ext.Summary.Disabled" xml:space="preserve">
     <value>{0} disabled</value>
+  </data>
+  <data name="Ext.Bridge.MoveToTauri" xml:space="preserve">
+    <value>Move to TT</value>
+  </data>
+  <data name="Ext.Bridge.MoveToTauriTip" xml:space="preserve">
+    <value>Move this global extension to TauriTavern or copy it to keep the ST original.</value>
+  </data>
+  <data name="Ext.Bridge.InstallTauri" xml:space="preserve">
+    <value>Install TauriTavern under Versions → Built-in before transferring extensions.</value>
+  </data>
+  <data name="Ext.Bridge.Destination" xml:space="preserve">
+    <value>Destination: {0}</value>
+  </data>
+  <data name="Ext.Bridge.Link" xml:space="preserve">
+    <value>ST ↔ TT</value>
+  </data>
+  <data name="Ext.Bridge.Title" xml:space="preserve">
+    <value>Share or transfer between ST and TT</value>
+  </data>
+  <data name="Ext.Bridge.Target" xml:space="preserve">
+    <value>SillyTavern instance</value>
+  </data>
+  <data name="Ext.Bridge.Instance" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Ext.Bridge.Enabled" xml:space="preserve">
+    <value>Enable in</value>
+  </data>
+  <data name="Ext.Bridge.Missing" xml:space="preserve">
+    <value>Not installed</value>
+  </data>
+  <data name="Ext.Bridge.Installed" xml:space="preserve">
+    <value>Installed</value>
+  </data>
+  <data name="Ext.Bridge.Configure" xml:space="preserve">
+    <value>Choose where to enable</value>
+  </data>
+  <data name="Ext.Bridge.Copy" xml:space="preserve">
+    <value>Copy to {0} and keep the original</value>
+  </data>
+  <data name="Ext.Bridge.Move" xml:space="preserve">
+    <value>Move to {0} and remove the original</value>
+  </data>
+  <data name="Ext.Bridge.Share" xml:space="preserve">
+    <value>Move to the shared library</value>
+  </data>
+  <data name="Ext.Bridge.Isolation" xml:space="preserve">
+    <value>Instance data stays separate. Use global data mode to share a single copy.</value>
+  </data>
+  <data name="Ext.Bridge.ConfigureHint" xml:space="preserve">
+    <value>Checking an uninstalled engine copies the extension there. Unchecking only disables it.</value>
+  </data>
+  <data name="Ext.Bridge.CopyHint" xml:space="preserve">
+    <value>Each engine gets its own copy to update or remove independently. Profile settings stay separate.</value>
+  </data>
+  <data name="Ext.Bridge.MoveHint" xml:space="preserve">
+    <value>The other engine will receive the files. The original will be removed, but profile settings will stay in place.</value>
+  </data>
+  <data name="Ext.Bridge.ShareHint" xml:space="preserve">
+    <value>Move the original into the global user library. Updates and deletions affect all instances using global data. Each engine keeps its own enable setting.</value>
+  </data>
+  <data name="Ext.Bridge.SharedHint" xml:space="preserve">
+    <value>Both engines share one copy. Updates and deletions affect both. Uncheck both boxes to disable it everywhere.</value>
+  </data>
+  <data name="Ext.Bridge.SeparateHint" xml:space="preserve">
+    <value>Each engine already has a copy with this folder name. Only enable settings will change. No files will be merged or overwritten.</value>
+  </data>
+  <data name="Ext.Bridge.Apply" xml:space="preserve">
+    <value>Apply</value>
+  </data>
+  <data name="Ext.Bridge.CopyApply" xml:space="preserve">
+    <value>Copy and apply</value>
+  </data>
+  <data name="Ext.Bridge.Success" xml:space="preserve">
+    <value>Extension updated</value>
+  </data>
+  <data name="Ext.Bridge.Result" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="Ext.Bridge.Both" xml:space="preserve">
+    <value>Enabled in ST and TT</value>
+  </data>
+  <data name="Ext.Bridge.OnlyST" xml:space="preserve">
+    <value>Enabled only in ST</value>
+  </data>
+  <data name="Ext.Bridge.OnlyTT" xml:space="preserve">
+    <value>Enabled only in TT</value>
+  </data>
+  <data name="Ext.Bridge.Neither" xml:space="preserve">
+    <value>Disabled in ST and TT</value>
+  </data>
+  <data name="Ext.Bridge.Busy" xml:space="preserve">
+    <value>Stop both taverns before making changes across engines.</value>
+  </data>
+  <data name="Ext.Bridge.Initialize" xml:space="preserve">
+    <value>Start {0} once and exit to initialize its settings before disabling extensions.</value>
+  </data>
+  <data name="Ext.Bridge.Prepare" xml:space="preserve">
+    <value>Start ST and TT in global data mode one at a time, then exit each to finish setting up the shared library.</value>
+  </data>
+  <data name="Ext.Bridge.Changed" xml:space="preserve">
+    <value>The instance, data location or extension changed. Refresh the list and try again.</value>
+  </data>
+  <data name="Ext.Bridge.Delete" xml:space="preserve">
+    <value>This will move the shared folder to the Recycle Bin for every tavern using it. To disable the extension instead, use its switch.
+
+{0}</value>
+  </data>
+  <data name="Ext.Bridge.Unshare" xml:space="preserve">
+    <value>Moving to {0} will remove this copy from the shared library for other taverns.
+
+{1}</value>
+  </data>
+  <data name="Ext.Bridge.ToShared" xml:space="preserve">
+    <value>Moving to {0} shares this copy between ST and TT. Updates and deletions affect both.
+
+{1}</value>
   </data>
   <data name="Ext.Move.Dialog.Title" xml:space="preserve">
     <value>Move extension</value>
@@ -7811,6 +7928,21 @@ The launcher will close and a separate window will show progress. All settings, 
   <data name="Versions.TT.Select" xml:space="preserve">
     <value>Install and select TauriTavern to continue.</value>
   </data>
+  <data name="Versions.TT.Proxy.Applied" xml:space="preserve">
+    <value>Applied the launcher proxy to TauriTavern</value>
+  </data>
+  <data name="Versions.TT.Proxy.Cleared" xml:space="preserve">
+    <value>Cleared the proxy previously set by the launcher in TauriTavern</value>
+  </data>
+  <data name="Versions.TT.Proxy.Automatic" xml:space="preserve">
+    <value>Windows provided no fixed address. TauriTavern cannot follow PAC or auto-detection. Set a custom proxy in Settings.</value>
+  </data>
+  <data name="Versions.TT.Proxy.Invalid" xml:space="preserve">
+    <value>Invalid TauriTavern proxy address. Check the proxy protocol, host and port in network settings.</value>
+  </data>
+  <data name="Versions.TT.Proxy.Profile" xml:space="preserve">
+    <value>Cannot read the TauriTavern proxy settings. The file was not changed. Check {0}</value>
+  </data>
   <data name="Versions.TT.Prepare" xml:space="preserve">
     <value>Preparing tavern data</value>
   </data>
@@ -8117,10 +8249,10 @@ The first build requires Rust, MSVC C++ tools and extra disk space. Switching ve
     <value>Manage extensions</value>
   </data>
   <data name="Setup.Tour.TauriExtensions.Hint" xml:space="preserve">
-    <value>Search by name to update or disable an extension. TauriTavern manages front-end extensions only. Stop it before toggling them to avoid conflicting changes.</value>
+    <value>Search by name to update or disable an extension. With both engines installed, stop the taverns and select ST ↔ TT on a row to copy, move, share or enable a front-end extension separately.</value>
   </data>
   <data name="Setup.Tour.SillyExtensions.Hint" xml:space="preserve">
-    <value>Search by name to update or disable an extension. If the interface breaks after installation, try disabling the most recent addition.</value>
+    <value>Search by name to update or disable an extension. With both engines installed, stop the taverns and select ST ↔ TT on a row to copy, move, share or enable a front-end extension separately.</value>
   </data>
   <data name="Setup.Tour.Logs.Title" xml:space="preserve">
     <value>Review past events</value>

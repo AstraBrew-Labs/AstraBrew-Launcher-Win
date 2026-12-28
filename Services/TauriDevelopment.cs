@@ -49,10 +49,7 @@ internal static class TauriDevelopment
     private static void ConfigureProxy(ProcessStartInfo info, bool mirror = false)
     {
         var route = ProxyRoute.Resolve();
-        foreach (string name in new[] { "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY" })
-            info.Environment.Remove(name);
-        if (!mirror && route.UseProxy && !string.IsNullOrWhiteSpace(route.Address))
-            info.Environment["HTTPS_PROXY"] = info.Environment["HTTP_PROXY"] = route.Address;
+        TauriProxy.SetEnvironment(info, !mirror && route.UseProxy ? route.Address : null);
     }
 
     internal static ProcessStartInfo Pnpm(TauriData data, string directory, bool launch)
@@ -79,7 +76,7 @@ internal static class TauriDevelopment
         info.Environment["CARGO_TARGET_DIR"] = data.CargoTarget;
         info.Environment.Remove("CARGO_BUILD_TARGET");
         info.Environment["AB_DEV_LOG"] = Path.Combine(data.DebugDir, "logs", "pnpm.log");
-        ConfigureProxy(info);
+        if (!launch) ConfigureProxy(info);
         TavernGitConfig.Apply(info);
         return info;
     }

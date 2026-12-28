@@ -102,7 +102,7 @@ namespace AstraBrew_Launcher.Services
     /// · 开没开 —— <c>settings.json → extension_settings.disabledExtensions</c>，酒馆就是这么判的；
     /// · 有没有更新 —— <c>git ls-remote origin HEAD</c> 与本地 <c>rev-parse HEAD</c> 比对。
     /// </summary>
-    public static class TavernExtensions
+    public static partial class TavernExtensions
     {
         private static readonly JsonDocumentOptions JsonOptions = new()
         {
@@ -110,9 +110,12 @@ namespace AstraBrew_Launcher.Services
             CommentHandling = JsonCommentHandling.Skip,
         };
 
+        private static DataLocationMode ModeOf(TavernInstance instance) =>
+            instance.IsTauri ? LauncherSettings.TauriLocation : LauncherSettings.SillyLocation;
+
         /// <summary>第三方扩展的写入位置：与酒馆「安装扩展」默认落点一致。</summary>
         public static string ThirdPartyRoot(TavernInstance instance) =>
-            instance.IsTauri ? TauriData.Current.GlobalExtensions :
+            instance.IsTauri ? Path.Combine(SharedTavernData.Current.Profile(instance, ModeOf(instance)), "extensions", "third-party") :
             Path.Combine(instance.Path, "public", "scripts", "extensions", "third-party");
 
         /// <summary>酒馆自带的扩展目录。</summary>
@@ -124,23 +127,30 @@ namespace AstraBrew_Launcher.Services
         /// 全局数据模式下它落在全局数据目录下；实例模式下落在实例的 data 目录下。
         /// 「转移到当前用户」统一放这里。
         /// </summary>
-        public static string UserScopeRoot() =>
-            Path.Combine(TavernRuntime.ResolveUserRoot(), "default-user", "extensions");
+        public static string UserScopeRoot() => UserScopeRoot(TavernInstances.Current);
+
+        private static string UserScopeRoot(TavernInstance instance) =>
+            Path.Combine(SharedTavernData.Current.Library(instance, ModeOf(instance)), "default-user", "extensions");
 
         /// <summary>某一作用域对应的根目录（转移目标 / 界面提示用）。</summary>
         public static string ScopeRoot(ExtensionScope scope, TavernInstance instance) => scope switch
         {
             ExtensionScope.Global => ThirdPartyRoot(instance),
-            ExtensionScope.User => UserScopeRoot(),
+            ExtensionScope.User => UserScopeRoot(instance),
             _ => BuiltinRoot(instance),
         };
 
         /// <summary>settings.json 的位置：扩展开关、聊天设置全在这一个文件里。</summary>
-        public static string SettingsPath() =>
-            Path.Combine(TavernRuntime.ResolveProfileRoot(), "default-user", "settings.json");
+        public static string SettingsPath() => SettingsPath(TavernInstances.Current);
 
-        private static string ExtensionId(TavernInstance instance, string folder) =>
-            instance.IsTauri ? "third-party/" + folder : folder;
+        internal static string SettingsPath(TavernInstance instance) =>
+            Path.Combine(SharedTavernData.Current.Profile(instance, ModeOf(instance)), "default-user", "settings.json");
+
+        // Both front ends discover user and global add-ons as third-party/<folder>.
+        // Also recognize bare ST names written by older launcher versions.
+        private static bool IsDisabled(IEnumerable<string> names, TavernInstance instance, string folder) =>
+            names.Contains("third-party/" + folder, StringComparer.OrdinalIgnoreCase) ||
+            (!instance.IsTauri && names.Contains(folder, StringComparer.OrdinalIgnoreCase));
 
         // ==================== 读取 ====================
 
@@ -160,7 +170,7 @@ namespace AstraBrew_Launcher.Services
                 return result;
             }
 
-            HashSet<string> disabled = ReadDisabledNames();
+            HashSet<string> disabled = ReadDisabledNames(instance);
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach ((string root, ExtensionScope scope, bool requireManifest) in Roots(instance))
@@ -208,7 +218,8 @@ namespace AstraBrew_Launcher.Services
                         Requires = manifest.Requires,
                         Broken = !hasManifest || manifest.Failed,
                         IsGitRepo = Directory.Exists(System.IO.Path.Combine(dir, ".git")),
-                        Enabled = !disabled.Contains(ExtensionId(instance, folder)),
+                        Enabled = scope == ExtensionScope.System ? !disabled.Contains(folder)
+                            : !IsDisabled(disabled, instance, folder),
                     };
 
                     result.Add(extension);
@@ -249,12 +260,12 @@ namespace AstraBrew_Launcher.Services
             Add(ThirdPartyRoot(instance), ExtensionScope.Global, false);
             if (instance.IsTauri)
             {
-                Add(UserScopeRoot(), ExtensionScope.User, true);
+                Add(UserScopeRoot(instance), ExtensionScope.User, true);
                 return roots;
             }
-            Add(UserScopeRoot(), ExtensionScope.User, false);
-            if (LauncherSettings.DataLocation == DataLocationMode.CurrentInstance)
-                Add(Path.Combine(TavernRuntime.ResolveProfileRoot(), "extensions"), ExtensionScope.User, false);
+            Add(UserScopeRoot(instance), ExtensionScope.User, false);
+            if (ModeOf(instance) == DataLocationMode.CurrentInstance)
+                Add(Path.Combine(instance.Path, "data", "extensions"), ExtensionScope.User, false);
             Add(BuiltinRoot(instance), ExtensionScope.System, true);
 
             return roots;
@@ -264,41 +275,19 @@ namespace AstraBrew_Launcher.Services
         /// <c>settings.json</c> 里被禁用的扩展名集合。
         /// 读不到（还没启动过酒馆、文件坏了）就当「全部启用」——酒馆的默认值也是空数组。
         /// </summary>
-        public static HashSet<string> ReadDisabledNames()
-        {
-            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public static HashSet<string> ReadDisabledNames() => ReadDisabledNames(TavernInstances.Current);
 
+        private static HashSet<string> ReadDisabledNames(TavernInstance instance)
+        {
             try
             {
-                string path = SettingsPath();
-                if (!File.Exists(path))
-                {
-                    return names;
-                }
-
-                using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path, Encoding.UTF8), JsonOptions);
-
-                if (!document.RootElement.TryGetProperty("extension_settings", out JsonElement settings)
-                    || !settings.TryGetProperty("disabledExtensions", out JsonElement disabled)
-                    || disabled.ValueKind != JsonValueKind.Array)
-                {
-                    return names;
-                }
-
-                foreach (JsonElement item in disabled.EnumerateArray())
-                {
-                    if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } name)
-                    {
-                        names.Add(name);
-                    }
-                }
+                return ExtensionSettings.Read(instance).Names.ToHashSet(StringComparer.OrdinalIgnoreCase);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
-                // 配置暂时读不了：界面按「启用」显示，改开关时会重新写一次
+                // Display only. Mutations always re-read and validate the original file.
+                return new(StringComparer.OrdinalIgnoreCase);
             }
-
-            return names;
         }
 
         // ==================== 启用 / 停用 ====================
@@ -339,73 +328,18 @@ namespace AstraBrew_Launcher.Services
 
             try
             {
-                using var lease = TavernInstances.IsTauri ? TavernLease.Enter() : null;
-                string path = SettingsPath();
-                if (TavernInstances.IsTauri)
-                {
-                    if (TavernLease.TauriRunning) throw new IOException(L.Get("Versions.TT.Busy"));
-                    if (!File.Exists(path)) throw new IOException(L.Get("Versions.TT.InitSettings"));
-                    TauriData.Current.CheckParents(Path.GetDirectoryName(path)!);
-                    if (new FileInfo(path).LinkTarget != null) throw new IOException(L.F("Versions.TT.Conflict", path));
-                }
-                string text = File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : "{}";
-
-                List<string> names = ReadDisabledNames().ToList();
-                bool changed = false;
-
-                foreach ((TavernExtension extension, bool enabled) in list)
-                {
-                    string id = ExtensionId(TavernInstances.Current, extension.Folder);
-                    bool disabled = names.Contains(id, StringComparer.OrdinalIgnoreCase);
-
-                    if (disabled == !enabled)
-                    {
-                        continue;
-                    }
-
-                    if (enabled)
-                    {
-                        names.RemoveAll(item => string.Equals(item, id, StringComparison.OrdinalIgnoreCase));
-                    }
-                    else
-                    {
-                        names.Add(id);
-                    }
-
-                    changed = true;
-                }
-
-                if (!changed)
-                {
-                    foreach ((TavernExtension extension, bool enabled) in list)
-                    {
-                        extension.Enabled = enabled;
-                    }
-
-                    return true;
-                }
-
-                if (!JsonArrayEditor.TrySetStringArray(text, "disabledExtensions", names, out string updated))
-                {
-                    error = L.Get("ExtS.SaveFail.NoStruct");
-                    return false;
-                }
-
-                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
-
-                // 先写临时文件再换名：写一半被杀不会留下一个解析不了的 settings.json
-                string temporary = path + ".tmp";
-                File.WriteAllText(temporary, updated, new UTF8Encoding(false));
-                File.Move(temporary, path, overwrite: true);
-
-                foreach ((TavernExtension extension, bool enabled) in list)
-                {
-                    extension.Enabled = enabled;
-                }
-
+                using var lease = TavernLease.Enter();
+                var instance = TavernInstances.Current;
+                if (instance.IsTauri && TavernLease.TauriRunning) throw new IOException(L.Get("Versions.TT.Busy"));
+                var settings = ExtensionSettings.Read(instance);
+                if (instance.IsTauri && !settings.Exists) throw new IOException(L.Get("Versions.TT.InitSettings"));
+                foreach (var (extension, enabled) in list)
+                    settings.Set(extension.Folder, enabled, extension.IsThirdParty);
+                settings.Save();
+                foreach (var (extension, enabled) in list) extension.Enabled = enabled;
                 return true;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
                 error = ex.Message;
                 return false;
@@ -1009,6 +943,7 @@ namespace AstraBrew_Launcher.Services
                     JsonOptions);
 
                 JsonElement root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object) throw new JsonException();
 
                 var requires = new List<string>();
                 if (root.TryGetProperty("requires", out JsonElement required) && required.ValueKind == JsonValueKind.Array)
@@ -1045,7 +980,7 @@ namespace AstraBrew_Launcher.Services
 
         private static void SetDisabledMember(string folder, bool disabled, out string? error)
         {
-            var stub = new TavernExtension { Folder = folder };
+            var stub = new TavernExtension { Folder = folder, Scope = ExtensionScope.Global };
             SetEnabled(stub, !disabled, out error);
         }
 
@@ -1288,170 +1223,6 @@ namespace AstraBrew_Launcher.Services
             {
                 // 已经自己退了
             }
-        }
-    }
-
-    /// <summary>
-    /// 只改 JSON 里一个字符串数组的工具。
-    ///
-    /// 为什么不 <c>JsonNode.Parse</c> 再整体写回：settings.json 里有一百多个字段，
-    /// 反序列化会丢掉重复键的写法、把数字统一成浮点、把中文转成 \uXXXX，
-    /// 一份用户配置被改得面目全非只为了加一个名字。这里按字符扫描，只替换目标数组那一段。
-    /// </summary>
-    internal static class JsonArrayEditor
-    {
-        public static bool TrySetStringArray(string json, string key, IEnumerable<string> values, out string result)
-        {
-            result = json;
-
-            string literal = "\"" + key + "\"";
-            int keyAt = json.IndexOf(literal, StringComparison.Ordinal);
-
-            if (keyAt >= 0)
-            {
-                int colon = json.IndexOf(':', keyAt + literal.Length);
-                if (colon < 0)
-                {
-                    return false;
-                }
-
-                int open = colon + 1;
-                while (open < json.Length && char.IsWhiteSpace(json[open]))
-                {
-                    open++;
-                }
-
-                if (open >= json.Length)
-                {
-                    return false;
-                }
-
-                if (json[open] == '[')
-                {
-                    int close = FindArrayEnd(json, open);
-                    if (close < 0)
-                    {
-                        return false;
-                    }
-
-                    result = json[..open] + BuildArray(values, IndentOf(json, keyAt)) + json[(close + 1)..];
-                    return true;
-                }
-
-                return false;
-            }
-
-            // 键不存在：得插进 extension_settings 里（酒馆默认值是空数组，老配置可能还没有这个键）
-            return TryInsertKey(json, "extension_settings", key, values, out result);
-        }
-
-        private static bool TryInsertKey(string json, string parent, string key, IEnumerable<string> values, out string result)
-        {
-            result = json;
-
-            string literal = "\"" + parent + "\"";
-            int at = json.IndexOf(literal, StringComparison.Ordinal);
-            if (at < 0)
-            {
-                return false;
-            }
-
-            int colon = json.IndexOf(':', at + literal.Length);
-            if (colon < 0)
-            {
-                return false;
-            }
-
-            int open = colon + 1;
-            while (open < json.Length && char.IsWhiteSpace(json[open]))
-            {
-                open++;
-            }
-
-            if (open >= json.Length || json[open] != '{')
-            {
-                return false;
-            }
-
-            string indent = IndentOf(json, at) + "  ";
-            string insert = Environment.NewLine + indent + "\"" + key + "\": " + BuildArray(values, indent) + ",";
-
-            result = json[..(open + 1)] + insert + json[(open + 1)..];
-            return true;
-        }
-
-        private static string BuildArray(IEnumerable<string> values, string indent)
-        {
-            List<string> items = values
-                .Where(value => !string.IsNullOrWhiteSpace(value))
-                .Select(value => "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"")
-                .ToList();
-
-            if (items.Count == 0)
-            {
-                return "[]";
-            }
-
-            string inner = indent + "  ";
-            return "[" + Environment.NewLine
-                + string.Join("," + Environment.NewLine, items.Select(item => inner + item))
-                + Environment.NewLine + indent + "]";
-        }
-
-        /// <summary>数组的右括号位置；跳过字符串里的括号与转义。</summary>
-        private static int FindArrayEnd(string json, int open)
-        {
-            bool inString = false;
-            bool escaped = false;
-
-            for (int i = open + 1; i < json.Length; i++)
-            {
-                char ch = json[i];
-
-                if (escaped)
-                {
-                    escaped = false;
-                    continue;
-                }
-
-                if (ch == '\\')
-                {
-                    escaped = true;
-                    continue;
-                }
-
-                if (ch == '"')
-                {
-                    inString = !inString;
-                    continue;
-                }
-
-                if (!inString && ch == ']')
-                {
-                    return i;
-                }
-            }
-
-            return -1;
-        }
-
-        /// <summary>某个位置所在行的缩进，用来把新数组的排版对齐到原来的风格。</summary>
-        private static string IndentOf(string json, int position)
-        {
-            int lineStart = json.LastIndexOf('\n', Math.Max(0, position - 1));
-            if (lineStart < 0)
-            {
-                return string.Empty;
-            }
-
-            // lineStart 指向那个 '\n' 本身：从它后面开始量，否则缩进里会多带一个换行
-            int index = lineStart + 1;
-            while (index < json.Length && (json[index] == ' ' || json[index] == '\t'))
-            {
-                index++;
-            }
-
-            return json[(lineStart + 1)..index];
         }
     }
 }

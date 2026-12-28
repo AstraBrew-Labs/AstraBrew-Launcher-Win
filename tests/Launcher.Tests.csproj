@@ -14,10 +14,14 @@
     <Compile Include="../Services/GithubAccel.cs" />
     <Compile Include="../Services/SharedTavernData.cs" />
     <Compile Include="../Services/TauriData.cs" />
+    <Compile Include="../Services/NetworkRoute.cs" />
+    <Compile Include="../Services/TauriProxy.cs" />
     <Compile Include="../Services/TauriMigration.cs" />
     <Compile Include="../Services/OnboardingMigration.cs" />
     <Compile Include="../Services/TempDir.cs" />
     <Compile Include="../Services/TavernExtensions.cs" />
+    <Compile Include="../Services/ExtensionSettings.cs" />
+    <Compile Include="../Services/ExtensionBridge.cs" />
     <Compile Include="../Services/TavernLease.cs" />
     <Compile Include="../Services/TauriWindows.cs" />
     <Compile Include="../Services/DataDirMigration.cs" />

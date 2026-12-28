@@ -116,6 +116,12 @@ namespace AstraBrew_Launcher.Views
 
         public Visibility MoveToUserVisibility => Show(IsSystem is false && Source.Scope == ExtensionScope.Global);
 
+        public Visibility MoveToTauriVisibility => Show(!IsSystem && !Broken && Source.Scope == ExtensionScope.Global &&
+            !TavernInstances.IsTauri && TavernInstances.Current.IsInstalled);
+
+        public Visibility BridgeVisibility => Show(!IsSystem && !Broken && TavernInstances.Current.IsInstalled &&
+            TavernInstances.All.Any(i => i.IsInstalled && i.IsTauri != TavernInstances.IsTauri));
+
         public Visibility UpdateVisibility => Show(HasUpdate && !IsSystem);
 
         public Visibility BrokenVisibility => Show(Broken);
@@ -158,6 +164,7 @@ namespace AstraBrew_Launcher.Views
         private string _query = string.Empty;
         private bool _showSystem;
         private bool _busy;
+        private int _scan;
         private bool _hooked;
 
         public ExtensionsPage()
@@ -221,11 +228,6 @@ namespace AstraBrew_Launcher.Views
 
         private void OnInstancesChanged(object? sender, EventArgs e)
         {
-            if (ReferenceEquals(_instance, TavernInstances.Current))
-            {
-                return;
-            }
-
             UpdateTargetChrome();
             _ = ReloadAsync();
         }
@@ -249,11 +251,12 @@ namespace AstraBrew_Launcher.Views
         /// <summary>重扫磁盘并整表重建。扫描在后台线程跑，几十个目录也不至于卡一下。</summary>
         private async Task ReloadAsync()
         {
+            int scan = ++_scan;
             TavernInstance instance = _instance;
             IReadOnlyList<TavernExtension> items = await Task.Run(() => TavernExtensions.Load(instance));
 
             // 扫描期间用户可能又换了实例，这批结果就过期了
-            if (!ReferenceEquals(instance, TavernInstances.Current))
+            if (scan != _scan || !ReferenceEquals(instance, TavernInstances.Current))
             {
                 return;
             }
@@ -457,6 +460,54 @@ namespace AstraBrew_Launcher.Views
             Notify(title, message, NotifySeverity.Informational);
         }
 
+        private async void RowMoveToTauri_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy || sender is not HyperlinkButton { DataContext: ExtensionRow row } ||
+                _instance.IsTauri || row.Source.Scope != ExtensionScope.Global) return;
+            if (!TavernInstances.Tauri.IsInstalled)
+            {
+                var install = new ContentDialog
+                {
+                    XamlRoot = XamlRoot,
+                    Title = L.Get("Ext.Bridge.MoveToTauri"),
+                    Content = L.Get("Ext.Bridge.InstallTauri"),
+                    PrimaryButtonText = L.Get("Shell.Nav.Versions.Content"),
+                    CloseButtonText = L.Get("Common.Action.Cancel.Content"),
+                };
+                if (await install.ShowAsync() == ContentDialogResult.Primary) App.MainWindow?.NavigateTo("versions");
+                return;
+            }
+            await ShowBridgeAsync(row, ExtensionAction.Move);
+        }
+
+        private async void RowBridge_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy || sender is not HyperlinkButton { DataContext: ExtensionRow row }) return;
+            await ShowBridgeAsync(row, ExtensionAction.Configure);
+        }
+
+        private async Task ShowBridgeAsync(ExtensionRow row, ExtensionAction initialAction)
+        {
+            var targets = TavernInstances.All.Where(i => i.IsInstalled && i.IsTauri != _instance.IsTauri).ToArray();
+            if (targets.Length == 0) return;
+            _busy = true;
+            try
+            {
+                var dialog = new ExtensionBridgeDialog(_instance, targets, row.Source, initialAction) { XamlRoot = XamlRoot };
+                if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+                    Notify(L.Get("Ext.Bridge.Success"), L.F("Ext.Bridge.Result", row.Name, dialog.Outcome), NotifySeverity.Success);
+            }
+            catch (Exception ex)
+            {
+                Notify(L.Get("Ext.Save.Fail.Title"), ex.Message, NotifySeverity.Error);
+            }
+            finally
+            {
+                _busy = false;
+                await ReloadAsync();
+            }
+        }
+
         private async void RowDelete_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button { DataContext: ExtensionRow row } || _busy)
@@ -471,7 +522,7 @@ namespace AstraBrew_Launcher.Views
                 Content = new TextBlock
                 {
                     TextWrapping = TextWrapping.Wrap,
-                    Text = L.F("Ext.Delete.Dialog.Body", row.FolderTip),
+                    Text = L.F(TavernExtensions.IsShared(row.Source) ? "Ext.Bridge.Delete" : "Ext.Delete.Dialog.Body", row.FolderTip),
                 },
                 PrimaryButtonText = L.Get("Ext.Delete.Dialog.Confirm"),
                 CloseButtonText = L.Get("Common.Action.Cancel.Content"),
@@ -568,7 +619,9 @@ namespace AstraBrew_Launcher.Views
                 Content = new TextBlock
                 {
                     TextWrapping = TextWrapping.Wrap,
-                    Text = L.F("Ext.Move.Dialog.Body", targetLabel, destination),
+                    Text = L.F(LauncherSettings.TauriLocation == DataLocationMode.Global && LauncherSettings.SillyLocation == DataLocationMode.Global && TavernInstances.Tauri.IsInstalled
+                        ? (target == ExtensionScope.Global ? "Ext.Bridge.Unshare" : "Ext.Bridge.ToShared")
+                        : "Ext.Move.Dialog.Body", targetLabel, destination),
                 },
                 PrimaryButtonText = L.Get("Ext.Move.Dialog.Confirm"),
                 CloseButtonText = L.Get("Common.Action.Cancel.Content"),

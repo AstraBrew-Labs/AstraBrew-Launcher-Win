@@ -61,13 +61,15 @@ public static partial class TavernRuntime
         }
         Stage("Versions.TT.Prepare");
         AddLogKey(TavernLogKind.System, "Versions.TT.Prepare");
-        data.Prepare(LauncherSettings.DataLocation == DataLocationMode.Global, token);
+        bool shared = LauncherSettings.DataLocation == DataLocationMode.Global;
+        data.Prepare(shared, token);
         LibraryCache.Invalidate();
         TavernMetricsService.Invalidate();
         // Runtime installation and a first backup can take long enough for another TT to start.
         if (TauriWindows.Conflict() is { } other) throw new IOException(other);
         Stage("Versions.TT.Window");
         token.ThrowIfCancellationRequested();
+        ProcessStartInfo start;
         if (dev != null)
         {
             Stage("Versions.TT.Dev.Build");
@@ -76,14 +78,23 @@ public static partial class TavernRuntime
             Directory.CreateDirectory(logs);
             if (new FileInfo(Path.Combine(logs, "pnpm.log")).LinkTarget != null || new FileInfo(data.DebugExe).LinkTarget != null)
                 throw new IOException(L.F("Versions.TT.Conflict", logs));
-            var info = TauriDevelopment.Pnpm(data, dev.DirectoryPath, true);
-            AddLog(TavernLogKind.System, "$ pnpm run tauri:dev");
-            TrackNative(TauriDevJob.Start(info), false);
-            return;
+            start = TauriDevelopment.Pnpm(data, dev.DirectoryPath, true);
         }
-        var start = new ProcessStartInfo(data.Exe) { WorkingDirectory = data.ProgramDir, UseShellExecute = false };
-        start.Environment["TAURITAVERN_RUNTIME_MODE"] = "portable";
-        TrackNative(Process.Start(start) ?? throw new IOException(L.Get("Shell.CannotStart")), false);
+        else
+        {
+            start = new ProcessStartInfo(data.Exe) { WorkingDirectory = data.ProgramDir, UseShellExecute = false };
+            start.Environment["TAURITAVERN_RUNTIME_MODE"] = "portable";
+        }
+        switch (TauriProxy.Apply(data, shared, start))
+        {
+            case TauriProxy.Result.Applied: AddLogKey(TavernLogKind.System, "Versions.TT.Proxy.Applied"); break;
+            case TauriProxy.Result.Cleared: AddLogKey(TavernLogKind.System, "Versions.TT.Proxy.Cleared"); break;
+            case TauriProxy.Result.Automatic: AddLogKey(TavernLogKind.Warning, "Versions.TT.Proxy.Automatic"); break;
+        }
+        token.ThrowIfCancellationRequested();
+        if (dev != null) AddLog(TavernLogKind.System, "$ pnpm run tauri:dev");
+        var process = dev != null ? TauriDevJob.Start(start) : Process.Start(start);
+        TrackNative(process ?? throw new IOException(L.Get("Shell.CannotStart")), false);
     }
 
     internal static void CheckDataIdle(CancellationToken token)

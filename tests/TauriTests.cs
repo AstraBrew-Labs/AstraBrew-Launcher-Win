@@ -19,9 +19,12 @@ internal static class ShellFile
     internal static string ToShellPath(string p) => p;
     internal static Task<(bool Ok, string? Error)> MoveToRecycleBinAsync(string path) => throw new NotSupportedException();
 }
-internal readonly record struct ProxyRoute(bool UseProxy, string? Address)
+internal enum ProxyModeSetting { None, System, Custom }
+internal readonly record struct SystemProxyState(bool Enabled, string? EffectiveUrl);
+internal static class SystemProxy
 {
-    internal static ProxyRoute Resolve() => default;
+    internal static SystemProxyState State { get; set; }
+    internal static SystemProxyState Read() => State;
 }
 internal static class ShellRunner { internal static void ApplyWindow(ProcessStartInfo info) { } }
 public enum DownloadChannel { GitCode, Gitee, Github }
@@ -46,7 +49,17 @@ internal enum DataLocationMode { Global, CurrentInstance }
 internal static class LauncherSettings { internal static DownloadChannel Channel { get; set; }
     public static string ChannelName(DownloadChannel channel) => channel.ToString();
     public static bool GithubAcceleration => true;
-    internal const int Runtime = 0; internal static DataLocationMode DataLocation { get; set; } }
+    internal const int Runtime = 0;
+    internal static ProxyModeSetting Proxy { get; set; }
+    internal static string CustomProxy { get; set; } = "";
+    internal static DataLocationMode SillyLocation { get; set; }
+    internal static DataLocationMode TauriLocation { get; set; }
+    internal static DataLocationMode DataLocation
+    {
+        get => TavernInstances.IsTauri ? TauriLocation : SillyLocation;
+        set => SillyLocation = TauriLocation = value;
+    }
+}
 internal static class PathMatch
 {
     internal static string Normalize(string p) => Path.GetFullPath(p);
@@ -227,6 +240,90 @@ internal static class TauriTests
         Console.WriteLine("PASS: TT PE/digest verification, manual vs managed process, re-adoption and confirmed force close");
     }
 
+    private static void ProxyFixture(string root)
+    {
+        var data = new TauriData(Path.Combine(root, "TT proxy"));
+        string PathOf(bool shared) => Path.Combine(data.Data(shared), "default-user", "tauritavern-settings.json");
+        JsonElement Read(bool shared) => JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(PathOf(shared)));
+        var info = new ProcessStartInfo();
+        TauriProxy.Result Sync(bool shared = true) => TauriProxy.Apply(data, shared, info);
+        Assert(Sync() == TauriProxy.Result.Unchanged && !File.Exists(PathOf(true)), "no spurious TT profile");
+        LauncherSettings.Proxy = ProxyModeSetting.Custom;
+        LauncherSettings.CustomProxy = "proxy.example:8080";
+        Assert(Sync() == TauriProxy.Result.Applied, "TT accepts bare host and port");
+        var first = Read(true);
+        var proxy = first.GetProperty("request_proxy");
+        Assert(first.GetProperty("updates").TryGetProperty("startup_popup", out _) &&
+            proxy.GetProperty("enabled").GetBoolean() && !proxy.TryGetProperty("bypass", out _) &&
+            !File.Exists(PathOf(false)) && !Directory.Exists(data.Shared.SillyProfile), "TT startup and defaults");
+        Assert(proxy.GetProperty("url").GetString() == "http://proxy.example:8080", "normalized native proxy address");
+        const string profile = """{"request_proxy":{"enabled":true,"url":"http://old.invalid:8000","bypass":[".lan","::1"],"extra":5},"future":{"保留":true}}""";
+        File.WriteAllText(PathOf(true), profile);
+        const string custom = "socks5://fixture:sample@proxy.example:1080";
+        LauncherSettings.CustomProxy = custom;
+        Sync();
+        var updated = Read(true);
+        proxy = updated.GetProperty("request_proxy");
+        Assert(proxy.GetProperty("url").GetString() == custom && proxy.GetProperty("bypass")[1].GetString() == "::1" &&
+            proxy.GetProperty("extra").GetInt32() == 5 && updated.GetProperty("future").GetProperty("保留").GetBoolean(), "preserve TT native settings");
+        Assert(info.Environment["HTTP_PROXY"] == custom && info.Environment["HTTPS_PROXY"] == custom &&
+            !info.Arguments.Contains(custom) && !File.ReadAllText(Path.Combine(data.Data(true), ".astrabrew-proxy")).Contains(custom),
+            "proxy is not copied to arguments or marker");
+        using (File.Open(PathOf(true), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Sync(); // Unchanged settings must not require write access.
+            if (OperatingSystem.IsWindows())
+            {
+                LauncherSettings.CustomProxy = "http://new.example:8080";
+                Throws<IOException>(() => Sync()); // Failed replacement must roll back ownership, too.
+                LauncherSettings.CustomProxy = custom;
+            }
+        }
+        LauncherSettings.Proxy = ProxyModeSetting.System;
+        SystemProxy.State = new(true, "http://system.example:3128");
+        Sync(false);
+        Assert(Read(false).GetProperty("request_proxy").GetProperty("url").GetString() == SystemProxy.State.EffectiveUrl &&
+            Read(true).GetProperty("request_proxy").GetProperty("url").GetString() == custom, "system proxy scoped to active profile");
+        SystemProxy.State = new(true, null);
+        Assert(Sync(false) == TauriProxy.Result.Automatic && !Read(false).GetProperty("request_proxy").GetProperty("enabled").GetBoolean(),
+            "PAC does not retain previous fixed proxy");
+        LauncherSettings.Proxy = ProxyModeSetting.None;
+        Assert(Sync() == TauriProxy.Result.Cleared && !info.Environment.ContainsKey("HTTPS_PROXY") &&
+            !File.ReadAllText(PathOf(true)).Contains(custom) && Read(true).GetProperty("request_proxy").GetProperty("bypass")[0].GetString() == ".lan",
+            "clear managed proxy without losing bypass");
+        LauncherSettings.Proxy = ProxyModeSetting.Custom;
+        Sync();
+        File.WriteAllText(PathOf(true), profile);
+        LauncherSettings.Proxy = ProxyModeSetting.System;
+        SystemProxy.State = default;
+        Assert(Sync() == TauriProxy.Result.Unchanged && File.ReadAllText(PathOf(true)) == profile, "do not clear TT's own proxy");
+        LauncherSettings.Proxy = ProxyModeSetting.Custom;
+        foreach (string invalid in new[] { "", "http:", "proxy.example:", "ftp://example.org", "http://host.example:80/path", "http://host.example?test", "http://host:99999" })
+        {
+            LauncherSettings.CustomProxy = invalid;
+            Throws<IOException>(() => Sync());
+            Assert(File.ReadAllText(PathOf(true)) == profile, "invalid endpoint left TT file intact");
+        }
+        LauncherSettings.CustomProxy = custom;
+        foreach (string malformed in new[] { "{", "null", "[]", "{\"request_proxy\":[]}", "{\"request_proxy\":{\"enabled\":3}}" })
+        {
+            File.WriteAllText(PathOf(true), malformed);
+            Throws<IOException>(() => Sync());
+            Assert(File.ReadAllText(PathOf(true)) == malformed, "do not overwrite malformed TT settings");
+        }
+        if (OperatingSystem.IsWindows())
+        {
+            var linked = new TauriData(Path.Combine(root, "linked proxy profile"));
+            string link = Directory.CreateDirectory(Path.Combine(linked.Data(true), "default-user")).FullName;
+            Junction.Set(link, Path.GetDirectoryName(PathOf(false))!);
+            try { Throws<IOException>(() => TauriProxy.Apply(linked, true, info)); }
+            finally { Directory.Delete(link, false); }
+        }
+        LauncherSettings.Proxy = ProxyModeSetting.None;
+        LauncherSettings.CustomProxy = "";
+        Console.WriteLine("PASS: TT native proxy settings");
+    }
+
     private static void DevelopmentFixture(TauriData data)
     {
         string head = new('a', 40);
@@ -248,7 +345,7 @@ internal static class TauriTests
             File.WriteAllText(pnpm, "@exit /b 17\r\n");
             Throws<IOException>(() => TauriDevelopment.InstallAsync(data, _ => { }, default).GetAwaiter().GetResult());
             Assert(!File.Exists(data.DevMetadata), "failed install must not switch build");
-            File.WriteAllText(pnpm, "@echo off\r\necho %*>>commands.txt\r\nif \"%1\"==\"install\" exit /b 0\r\necho %TAURITAVERN_RUNTIME_MODE%\r\n\"%CARGO_TARGET_DIR%\\debug\\tauritavern.exe\" --dev-window-fixture\r\n");
+            File.WriteAllText(pnpm, "@echo off\r\necho %*>>commands.txt\r\nif \"%1\"==\"install\" exit /b 0\r\necho %TAURITAVERN_RUNTIME_MODE%\r\nif \"%HTTPS_PROXY%\"==\"http://127.0.0.1:9123\" echo proxy-ok\r\n\"%CARGO_TARGET_DIR%\\debug\\tauritavern.exe\" --dev-window-fixture\r\n");
             TauriDevelopment.InstallAsync(data, _ => { }, default).GetAwaiter().GetResult();
             var checkout = data.Checkout!;
             Assert(checkout.Commit == head && !File.Exists(data.Exe), "dev checkout independent of portable asset");
@@ -263,6 +360,10 @@ internal static class TauriTests
             foreach (string suffix in new[] { ".deps.json", ".runtimeconfig.json", ".dll", ".exe" })
                 File.Copy(Path.Combine(AppContext.BaseDirectory, "Launcher.Tests" + suffix), suffix == ".exe" ? data.DebugExe : Path.Combine(data.DebugDir, "Launcher.Tests" + suffix));
             var start = TauriDevelopment.Pnpm(data, checkout.DirectoryPath, true);
+            LauncherSettings.Proxy = ProxyModeSetting.Custom;
+            LauncherSettings.CustomProxy = "http://127.0.0.1:9123";
+            TauriProxy.Apply(data, false, start);
+            LauncherSettings.Proxy = ProxyModeSetting.None;
             using var job = TauriDevJob.Start(start);
             try
             {
@@ -273,7 +374,8 @@ internal static class TauriTests
                 using var managedWindow = child!;
                 Assert(File.ReadAllLines(Path.Combine(checkout.DirectoryPath, "commands.txt")).SequenceEqual(new[] { "install", "run tauri:dev" }), "pnpm commands");
                 using var log = File.Open(start.Environment["AB_DEV_LOG"]!, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                Assert(new StreamReader(log).ReadLine() == "portable", "portable mode and live logs");
+                using var reader = new StreamReader(log);
+                Assert(reader.ReadLine() == "portable" && reader.ReadLine() == "proxy-ok", "portable mode, proxy inherited by pnpm and live logs");
                 TavernLease.ForceStopTauri(job, job.StartTime.ToFileTimeUtc(), true);
                 Assert(job.WaitForExit(5000) && managedWindow.WaitForExit(5000), "force close dev supervisor and child");
             }
@@ -371,6 +473,145 @@ internal static class TauriTests
         Assert(!TavernExtensions.Load(instance).Any(), "isolated extensions do not fallback");
         LauncherSettings.DataLocation = DataLocationMode.Global;
         Console.WriteLine("PASS: TT extension discovery, offline install, scope transfer, settings and isolation");
+    }
+
+    private static void ExtensionBridgeFixture(TauriData data)
+    {
+        var st = TavernInstances.Locals.Single();
+        var tt = TavernInstances.Tauri;
+        static string Install(TavernInstance instance, string name, ExtensionScope scope = ExtensionScope.Global)
+        {
+            string path = Path.Combine(TavernExtensions.ScopeRoot(scope, instance), name);
+            Directory.CreateDirectory(Path.Combine(path, ".git"));
+            File.WriteAllText(Path.Combine(path, "manifest.json"), """{"display_name":"same label","version":"2"}""");
+            File.WriteAllText(Path.Combine(path, ".git", "HEAD"), "ref: refs/heads/local");
+            File.WriteAllText(Path.Combine(path, "index.js"), "// local change");
+            return path;
+        }
+        static TavernExtension Find(TavernInstance engine, string name) => TavernExtensions.Load(engine).Single(i => i.Folder == name);
+        static ExtensionPair Pair(TavernInstance source, TavernInstance target, string name) =>
+            TavernExtensions.InspectPair(source, target, Find(source, name));
+        string stFile = TavernExtensions.SettingsPath(st);
+        string ttFile = TavernExtensions.SettingsPath(tt);
+        byte[] oldSt = File.ReadAllBytes(stFile), oldTt = File.ReadAllBytes(ttFile);
+        const string profile = """{"plugin":{"disabledExtensions":["keep"]},"precision":1.23000,"原文":"保留","extension_settings":{"disabledExtensions":["other","bridge"]}}""";
+        File.WriteAllText(stFile, profile, new System.Text.UTF8Encoding(true));
+        File.WriteAllText(ttFile, """{"secret":"not shared","extension_settings":{}}""");
+        TavernInstances.Use(st);
+        string original = Install(st, "bridge");
+        var first = Pair(st, tt, "bridge");
+        Assert(!first.Silly.Enabled && first.Target.Path == null, "bare ST disabled name recognized");
+        TavernRuntime.IsRunning = true;
+        Throws<IOException>(() => TavernExtensions.ApplyPair(first, ExtensionAction.Copy, true, true));
+        TavernRuntime.IsRunning = false;
+        TavernExtensions.ApplyPair(first, ExtensionAction.Copy, true, true);
+        var both = Pair(st, tt, "bridge");
+        Assert(!both.Shared && both.Tauri.Enabled && both.Silly.Enabled && TavernInstances.Current == st &&
+            File.Exists(Path.Combine(both.Tauri.Path!, ".git", "HEAD")) && File.Exists(Path.Combine(original, "index.js")), "ST to TT independent copy");
+        File.WriteAllText(Path.Combine(both.Tauri.Path!, "index.js"), "TT");
+        Throws<IOException>(() => TavernExtensions.ApplyPair(both, ExtensionAction.Move, false, true));
+        Throws<IOException>(() => TavernExtensions.ApplyPair(first, ExtensionAction.Copy, true, true));
+        Assert(File.ReadAllText(Path.Combine(original, "index.js")) == "// local change" &&
+            File.ReadAllText(Path.Combine(both.Tauri.Path!, "index.js")) == "TT", "conflicts never overwrite");
+
+        // A locked second profile must undo the first replacement byte-for-byte.
+        byte[] prior = File.ReadAllBytes(stFile);
+        using (File.Open(ttFile, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            try
+            {
+                TavernExtensions.ApplyPair(both, ExtensionAction.Configure, false, false);
+                throw new Exception("Expected locked TT settings to block commit");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        Assert(File.ReadAllBytes(stFile).SequenceEqual(prior) && Find(tt, "bridge").Enabled, "paired settings rollback");
+        foreach (bool onSt in new[] { true, false })
+        foreach (bool onTt in new[] { true, false })
+        {
+            TavernExtensions.ApplyPair(Pair(st, tt, "bridge"), ExtensionAction.Configure, onSt, onTt);
+            Assert(Find(st, "bridge").Enabled == onSt && Find(tt, "bridge").Enabled == onTt, "independent flags");
+        }
+        string edited = File.ReadAllText(stFile);
+        Assert(edited.Contains("third-party/bridge") && edited.Contains("other") && edited.Contains("1.23000") &&
+            edited.Contains("原文") && edited.Contains("keep") && !edited.Contains("secret") &&
+            File.ReadAllBytes(stFile).AsSpan().StartsWith(System.Text.Encoding.UTF8.Preamble), "host IDs, BOM and unrelated bytes retained");
+        using (JsonDocument.Parse(File.ReadAllText(ttFile))) { }
+        string share = Install(st, "common");
+        TavernExtensions.ApplyPair(Pair(st, tt, "common"), ExtensionAction.Share, false, true);
+        var common = Pair(st, tt, "common");
+        Assert(common.Shared && !common.Silly.Enabled && common.Tauri.Enabled && !Directory.Exists(share) &&
+            common.Source.Path == Path.Combine(data.UserExtensions(true), "common"), "one shared physical user extension");
+        TavernInstances.Use(tt);
+        TavernExtensions.ApplyPair(Pair(tt, st, "common"), ExtensionAction.Configure, true, false);
+        Assert(!Find(tt, "common").Enabled && Find(st, "common").Enabled, "reverse shared toggle");
+        string reverse = Install(tt, "reverse");
+        TavernExtensions.ApplyPair(Pair(tt, st, "reverse"), ExtensionAction.Move, true, false);
+        Assert(!Directory.Exists(reverse) && Find(st, "reverse").Enabled, "move TT to ST");
+        TavernInstances.Use(st);
+        TavernExtensions.ApplyPair(Pair(st, tt, "reverse"), ExtensionAction.Move, false, true);
+        Assert(Directory.Exists(reverse) && !TavernExtensions.Load(st).Any(x => x.Folder == "reverse") &&
+            Find(tt, "reverse").Scope == ExtensionScope.Global, "move ST global to TT global");
+        TavernInstances.Use(tt);
+        string unsafeFolder = Install(tt, "linked");
+        string link = Path.Combine(unsafeFolder, "link");
+        Directory.CreateDirectory(link);
+        Junction.Set(link, original);
+        Throws<IOException>(() => TavernExtensions.ApplyPair(Pair(tt, st, "linked"), ExtensionAction.Copy, true, true));
+        Directory.Delete(link, false);
+        Assert(!TavernExtensions.Load(st).Any(x => x.Folder == "linked" || x.Folder.StartsWith(".astrabrew-")), "refuse nested junction and remove stage");
+        string caseVariant = Install(st, "LiNkEd");
+        TavernExtensions.ApplyPair(Pair(tt, st, "linked"), ExtensionAction.Configure, false, true);
+        Assert(File.ReadAllText(stFile).Contains("third-party/LiNkEd"), "use actual case of target folder");
+        Directory.Move(caseVariant, caseVariant + "-other");
+        var before = Pair(tt, st, "linked");
+        File.WriteAllText(stFile, "{bad");
+        Throws<JsonException>(() => TavernExtensions.ApplyPair(before, ExtensionAction.Move, true, false));
+        Assert(Directory.Exists(unsafeFolder) && File.ReadAllText(stFile) == "{bad", "broken profile never replaced");
+        File.WriteAllBytes(stFile, oldSt);
+        File.WriteAllBytes(ttFile, oldTt);
+        LauncherSettings.DataLocation = DataLocationMode.CurrentInstance;
+        Throws<IOException>(() => TavernExtensions.ApplyPair(before, ExtensionAction.Copy, true, true));
+        string separate = Install(tt, "solo", ExtensionScope.User);
+        var isolated = Pair(tt, st, "solo");
+        Assert(isolated.Target.Path == null && !isolated.CanShare && !TavernExtensions.Load(st).Any(i => i.Folder == "common"), "explicit instance roots");
+        Throws<IOException>(() => TavernExtensions.ApplyPair(isolated, ExtensionAction.Share, true, true));
+        TavernExtensions.ApplyPair(isolated, ExtensionAction.Configure, true, true);
+        Assert(File.Exists(Path.Combine(Find(st, "solo").Path, "index.js")) && Directory.Exists(separate) &&
+            !File.Exists(TavernExtensions.SettingsPath(st)) && !File.Exists(TavernExtensions.SettingsPath(tt)), "TT to ST automatic copy before first launch");
+        LauncherSettings.DataLocation = DataLocationMode.Global;
+        Assert(!TavernExtensions.Load(tt).Any(i => i.Folder == "solo") && !TavernExtensions.Load(st).Any(i => i.Folder == "solo"),
+            "isolated copies do not leak into global profiles");
+        File.WriteAllText(stFile, profile);
+        File.WriteAllText(ttFile, profile);
+        LauncherSettings.SillyLocation = DataLocationMode.CurrentInstance;
+        var mixed = Pair(tt, st, "common");
+        Assert(!mixed.BothGlobal && mixed.Target.Path == null && mixed.Target.Settings == Path.Combine(st.Path, "data", "default-user", "settings.json"),
+            "ST destination uses its own mode");
+        TavernExtensions.ApplyPair(mixed, ExtensionAction.Copy, true, true);
+        Assert(Find(st, "common").Path == Path.Combine(st.Path, "data", "default-user", "extensions", "common"), "global TT to isolated ST");
+        LauncherSettings.DataLocation = DataLocationMode.Global;
+        LauncherSettings.TauriLocation = DataLocationMode.CurrentInstance;
+        TavernInstances.Use(st);
+        string globalFolder = Install(st, "global-to-tt");
+        var transfer = Pair(st, tt, "global-to-tt");
+        string expected = Path.Combine(data.Data(false), "extensions", "third-party", "global-to-tt");
+        Assert(TavernExtensions.TransferDestination(transfer, ExtensionAction.Move) == expected, "preview TT global destination");
+        TavernExtensions.ApplyPair(transfer, ExtensionAction.Move, false, true);
+        var transferred = Find(tt, "global-to-tt");
+        Assert(transferred.Scope == ExtensionScope.Global && transferred.Path == expected && transferred.Enabled &&
+            !Directory.Exists(globalFolder) && File.Exists(Path.Combine(expected, ".git", "HEAD")) &&
+            !Directory.Exists(Path.Combine(data.UserExtensions(false), "global-to-tt")), "ST global to isolated TT global");
+        var otherMode = Pair(st, tt, "common");
+        Assert(!otherMode.BothGlobal && otherMode.Target.Path == null && otherMode.Target.Settings == Path.Combine(data.Data(false), "default-user", "settings.json"),
+            "TT destination uses its own mode");
+        TavernExtensions.ApplyPair(otherMode, ExtensionAction.Copy, true, true);
+        Assert(Find(tt, "common").Path == Path.Combine(data.UserExtensions(false), "common"), "global ST to isolated TT");
+        LauncherSettings.DataLocation = DataLocationMode.Global;
+        TavernInstances.Use(tt);
+        File.WriteAllBytes(stFile, oldSt);
+        File.WriteAllBytes(ttFile, oldTt);
+        Console.WriteLine("PASS: ST/TT extension transfer, copy, sharing, all enable combinations, conflicts, junctions and settings rollback");
     }
 
     private static void SharedLibraryFixture(string root)
@@ -505,6 +746,7 @@ internal static class TauriTests
             AppPaths.LocalRoot = Path.Combine(root.FullName, "state");
             AppPaths.RoamingRoot = Path.Combine(root.FullName, "数据 A");
             Directory.CreateDirectory(DataPaths.Root);
+            ProxyFixture(root.FullName);
             var payload = """
             [ {"tag_name":"Canary","published_at":"2026-04-26T00:00:00Z","prerelease":true,"assets":[{"id":10,"updated_at":"2026-12-01T05:30:00Z","name":"TauriTavern-20261201-canary-windows-x64-portable.exe","size":50}]},
               {"tag_name":"v1.6.4","assets":[{"id":4,"name":"TauriTavern-windows-x64-portable.exe","size":42}]},
@@ -597,6 +839,7 @@ internal static class TauriTests
             TavernInstances.ReloadTauri();
             TavernInstances.Use(TavernInstances.Tauri);
             ExtensionsFixture(data);
+            ExtensionBridgeFixture(data);
             File.WriteAllText(Path.Combine(link, "角色.json"), "after");
             File.WriteAllText(Path.Combine(data.Data(true), "default-user", "settings.json"), "TT");
             data.Prepare(true, default);

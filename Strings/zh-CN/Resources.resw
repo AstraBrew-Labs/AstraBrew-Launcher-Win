@@ -215,7 +215,7 @@
     <value>检查与 GitHub 的连通情况；下载通道在「下载」里改。</value>
   </data>
   <data name="Settings.Group.Network.Hint.Advanced" xml:space="preserve">
-    <value>访问 GitHub 与 npm 的代理；系统代理跟随 Windows。</value>
+    <value>代理用于 GitHub、npm 和酒馆。更改后请重启酒馆。</value>
   </data>
   <data name="Settings.Row.Theme.Title" xml:space="preserve">
     <value>外观主题</value>
@@ -488,13 +488,13 @@
     <value>官方仓库，国内建议同时开加速。</value>
   </data>
   <data name="Settings.Proxy.None" xml:space="preserve">
-    <value>直连，不经过代理；GitHub 不通时改成系统或自定义。</value>
+    <value>直连。TauriTavern 下次启动时会清除启动器同步的代理。</value>
   </data>
   <data name="Settings.Proxy.Custom" xml:space="preserve">
-    <value>使用下面填写的地址，仅对本启动器生效。</value>
+    <value>TauriTavern 启动时会将下方地址（含认证信息）保存到本地配置。</value>
   </data>
   <data name="Settings.Proxy.System" xml:space="preserve">
-    <value>跟随 Windows「Internet 选项」里的代理设置。</value>
+    <value>跟随 Windows 代理设置。TauriTavern 仅支持固定代理地址。</value>
   </data>
   <data name="Settings.Row.GithubAccel.Description.Off" xml:space="preserve">
     <value>GitHub 一律直连；镜像与 npm 源不受影响。</value>
@@ -2918,6 +2918,123 @@
   </data>
   <data name="Ext.Summary.Disabled" xml:space="preserve">
     <value>{0} 个已停用</value>
+  </data>
+  <data name="Ext.Bridge.MoveToTauri" xml:space="preserve">
+    <value>转到 TT</value>
+  </data>
+  <data name="Ext.Bridge.MoveToTauriTip" xml:space="preserve">
+    <value>将此全局扩展移到 TauriTavern，也可选择复制并保留 ST 原件</value>
+  </data>
+  <data name="Ext.Bridge.InstallTauri" xml:space="preserve">
+    <value>请先在「版本管理 → 内置版本」中安装 TauriTavern，再转移扩展。</value>
+  </data>
+  <data name="Ext.Bridge.Destination" xml:space="preserve">
+    <value>目标目录：{0}</value>
+  </data>
+  <data name="Ext.Bridge.Link" xml:space="preserve">
+    <value>ST ↔ TT</value>
+  </data>
+  <data name="Ext.Bridge.Title" xml:space="preserve">
+    <value>ST / TT 扩展共享与转移</value>
+  </data>
+  <data name="Ext.Bridge.Target" xml:space="preserve">
+    <value>SillyTavern 实例</value>
+  </data>
+  <data name="Ext.Bridge.Instance" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Ext.Bridge.Enabled" xml:space="preserve">
+    <value>在哪些酒馆启用</value>
+  </data>
+  <data name="Ext.Bridge.Missing" xml:space="preserve">
+    <value>未安装</value>
+  </data>
+  <data name="Ext.Bridge.Installed" xml:space="preserve">
+    <value>已安装</value>
+  </data>
+  <data name="Ext.Bridge.Configure" xml:space="preserve">
+    <value>设置启用范围</value>
+  </data>
+  <data name="Ext.Bridge.Copy" xml:space="preserve">
+    <value>复制到 {0}，保留原件</value>
+  </data>
+  <data name="Ext.Bridge.Move" xml:space="preserve">
+    <value>转移到 {0}，移走原件</value>
+  </data>
+  <data name="Ext.Bridge.Share" xml:space="preserve">
+    <value>移入共享目录，共用一份文件</value>
+  </data>
+  <data name="Ext.Bridge.Isolation" xml:space="preserve">
+    <value>实例数据模式下仅可复制或转移。要共用一份文件，请使用全局数据模式。</value>
+  </data>
+  <data name="Ext.Bridge.ConfigureHint" xml:space="preserve">
+    <value>勾选未安装的一端会自动复制扩展。取消勾选只会停用，不会删除文件。</value>
+  </data>
+  <data name="Ext.Bridge.CopyHint" xml:space="preserve">
+    <value>两边各保留一份，之后可分别更新或删除。不会复制酒馆设置。</value>
+  </data>
+  <data name="Ext.Bridge.MoveHint" xml:space="preserve">
+    <value>扩展文件将移到另一端，当前酒馆不再保留这份扩展。酒馆设置不会随之转移。</value>
+  </data>
+  <data name="Ext.Bridge.ShareHint" xml:space="preserve">
+    <value>将原件移到全局用户扩展目录。所有使用全局数据的实例共用这份文件，更新或删除会影响其他实例。启用状态按内核保存。</value>
+  </data>
+  <data name="Ext.Bridge.SharedHint" xml:space="preserve">
+    <value>两边共用一份文件，更新或删除会同时生效。可分别勾选，也可全部取消以停用两边。</value>
+  </data>
+  <data name="Ext.Bridge.SeparateHint" xml:space="preserve">
+    <value>两边已各有同名扩展。这里只修改启用状态，不会覆盖或合并文件。</value>
+  </data>
+  <data name="Ext.Bridge.Apply" xml:space="preserve">
+    <value>应用</value>
+  </data>
+  <data name="Ext.Bridge.CopyApply" xml:space="preserve">
+    <value>复制并应用</value>
+  </data>
+  <data name="Ext.Bridge.Success" xml:space="preserve">
+    <value>已更新扩展</value>
+  </data>
+  <data name="Ext.Bridge.Result" xml:space="preserve">
+    <value>{0}：{1}</value>
+  </data>
+  <data name="Ext.Bridge.Both" xml:space="preserve">
+    <value>ST 和 TT 均启用</value>
+  </data>
+  <data name="Ext.Bridge.OnlyST" xml:space="preserve">
+    <value>仅 ST 启用</value>
+  </data>
+  <data name="Ext.Bridge.OnlyTT" xml:space="preserve">
+    <value>仅 TT 启用</value>
+  </data>
+  <data name="Ext.Bridge.Neither" xml:space="preserve">
+    <value>ST 和 TT 均停用</value>
+  </data>
+  <data name="Ext.Bridge.Busy" xml:space="preserve">
+    <value>请先停止运行中的酒馆，再修改两边的扩展。</value>
+  </data>
+  <data name="Ext.Bridge.Initialize" xml:space="preserve">
+    <value>请先启动一次「{0}」并退出，初始化设置后再停用扩展。</value>
+  </data>
+  <data name="Ext.Bridge.Prepare" xml:space="preserve">
+    <value>请分别以全局数据模式启动一次 ST 和 TT，完成共享目录准备后退出，再共享扩展。</value>
+  </data>
+  <data name="Ext.Bridge.Changed" xml:space="preserve">
+    <value>实例、数据路径或扩展状态已变化，请刷新列表后重试。</value>
+  </data>
+  <data name="Ext.Bridge.Delete" xml:space="preserve">
+    <value>此扩展位于共享目录，移到回收站后，所有使用这份文件的酒馆都将失去该扩展。只想停用时，请使用扩展开关。
+
+{0}</value>
+  </data>
+  <data name="Ext.Bridge.Unshare" xml:space="preserve">
+    <value>转为「{0}」后，其他使用共享目录的酒馆将无法再使用这份扩展。
+
+{1}</value>
+  </data>
+  <data name="Ext.Bridge.ToShared" xml:space="preserve">
+    <value>转为「{0}」后，ST 和 TT 将共享这份扩展。更新或删除会影响两边。
+
+{1}</value>
   </data>
   <data name="Ext.Move.Dialog.Title" xml:space="preserve">
     <value>转移扩展</value>
@@ -7811,6 +7928,21 @@
   <data name="Versions.TT.Select" xml:space="preserve">
     <value>请安装并启用 TauriTavern</value>
   </data>
+  <data name="Versions.TT.Proxy.Applied" xml:space="preserve">
+    <value>已将启动器代理同步到 TauriTavern</value>
+  </data>
+  <data name="Versions.TT.Proxy.Cleared" xml:space="preserve">
+    <value>已清除启动器上次同步到 TauriTavern 的代理</value>
+  </data>
+  <data name="Versions.TT.Proxy.Automatic" xml:space="preserve">
+    <value>Windows 未提供固定代理地址，TauriTavern 无法跟随 PAC 或自动检测。可在设置中填写自定义代理。</value>
+  </data>
+  <data name="Versions.TT.Proxy.Invalid" xml:space="preserve">
+    <value>TauriTavern 代理地址无效，请检查网络设置中的代理协议、主机和端口。</value>
+  </data>
+  <data name="Versions.TT.Proxy.Profile" xml:space="preserve">
+    <value>无法读取 TauriTavern 代理配置，原文件未修改。请检查 {0}</value>
+  </data>
   <data name="Versions.TT.Prepare" xml:space="preserve">
     <value>正在检查并准备酒馆数据</value>
   </data>
@@ -8117,10 +8249,10 @@
     <value>管理酒馆扩展</value>
   </data>
   <data name="Setup.Tour.TauriExtensions.Hint" xml:space="preserve">
-    <value>按名称搜索扩展，在对应行更新或停用。TauriTavern 只管理前端扩展，改开关前先停止酒馆，避免设置冲突。</value>
+    <value>按名称搜索扩展，在对应行更新或停用。两种酒馆都安装后，先停止酒馆，点扩展行的「ST ↔ TT」即可复制、转移、共享或分别启用前端扩展。</value>
   </data>
   <data name="Setup.Tour.SillyExtensions.Hint" xml:space="preserve">
-    <value>按名称搜索扩展，在对应行更新或停用。如果安装后界面异常，先停用最近添加的扩展再试。</value>
+    <value>按名称搜索扩展，在对应行更新或停用。两种酒馆都安装后，先停止酒馆，点扩展行的「ST ↔ TT」即可复制、转移、共享或分别启用前端扩展。</value>
   </data>
   <data name="Setup.Tour.Logs.Title" xml:space="preserve">
     <value>回查之前的记录</value>

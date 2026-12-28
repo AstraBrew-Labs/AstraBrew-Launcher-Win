@@ -319,6 +319,12 @@
                                                         Foreground="#FF2B88D8"
                                                         controls:Loc.Text="Ext.Scope.Global" />
                                                 </Border>
+                                                <HyperlinkButton
+                                                    MinHeight="0" Padding="4,1" FontSize="11"
+                                                    Click="RowMoveToTauri_Click"
+                                                    Visibility="{x:Bind MoveToTauriVisibility}"
+                                                    controls:Loc.Content="Ext.Bridge.MoveToTauri"
+                                                    controls:Loc.ToolTip="Ext.Bridge.MoveToTauriTip" />
 
                                                 <Border
                                                     Style="{StaticResource StatePillStyle}"
@@ -365,15 +371,26 @@
                                                 </Border>
                                             </StackPanel>
 
-                                            <!--  元信息行：作者 / 目录 / 行内小动作全部左起，右侧只留给开关，避免两簇操作贴在一起  -->
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <!-- 长作者名省略，避免挤掉行内操作 -->
+                                            <Grid ColumnSpacing="8" HorizontalAlignment="Left">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
 
                                                 <TextBlock
                                                     VerticalAlignment="Center"
                                                     Style="{StaticResource MetaChipTextStyle}"
-                                                    Text="{x:Bind AuthorLabel}" />
+                                                    TextTrimming="CharacterEllipsis" Text="{x:Bind AuthorLabel}" />
 
-                                                <StackPanel Orientation="Horizontal" Spacing="0">
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="0">
+                                                    <HyperlinkButton Padding="6,2" Click="RowBridge_Click"
+                                                        Visibility="{x:Bind BridgeVisibility}" controls:Loc.ToolTip="Ext.Bridge.Title">
+                                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                                            <FontIcon FontSize="11" Glyph="&#xE8AB;" />
+                                                            <TextBlock FontSize="11" controls:Loc.Text="Ext.Bridge.Link" />
+                                                        </StackPanel>
+                                                    </HyperlinkButton>
                                                     <HyperlinkButton
                                                         Padding="6,2"
                                                         Click="RowHomepage_Click"
@@ -408,7 +425,7 @@
                                                         </StackPanel>
                                                     </HyperlinkButton>
                                                 </StackPanel>
-                                            </StackPanel>
+                                            </Grid>
                                         </StackPanel>
 
                                         <!--  右侧：状态文字 + 开关 + 删除，三者共用一条右线  -->
